@@ -4,7 +4,7 @@
      without a network their last state is still shown (read-only in effect: every change needs the network; offline.js says so).
      Other pages without a network: the offline page (offline.html) with a button to try again.
    - The APIs, the agents, the network boot and every change (POST, PUT, DELETE) are never touched. */
-const VERSION = 'mathub-v1';
+const VERSION = 'mathub-v2';
 const PAGES = 'mh-pages';
 const SHELL = [
   '/offline.html', '/js/offline.js', '/js/pwa.js', '/js/util.js', '/matui/matui.css', '/matui/matui.js', '/matui/matui.boot.js', '/css/app.css', '/css/hub.css', '/favicon.svg',

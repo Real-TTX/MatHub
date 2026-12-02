@@ -14,10 +14,11 @@ all clients or for groups. Part of the Mat family on **MatPlatform 2.4** (MatDes
 (MatSMTP), both optional; contributes the launcher MatHub and two admin widgets; declares the roles `admin`, `technician`, `operator`, `viewer` and its
 permissions, so MatIdentity can give them.
 
-Stack: ASP.NET Core on **.NET 10**, C#, **Razor Pages**, EF Core + **PostgreSQL**, the **MatUi** toolkit of MatDesign (`wwwroot/matui`, release 0.9.3, copied:
+Stack: ASP.NET Core on **.NET 10**, C#, **Razor Pages**, EF Core + **PostgreSQL**, the **MatUi** toolkit of MatDesign (`wwwroot/matui`, release 0.13.0, copied:
 never edit by hand), plain JavaScript without a build step. The agent: .NET 10 Worker Service for Windows, one self-contained file. Docker-first. Web port
 **4910** (pgAdmin 4911, local Postgres 4912), TFTP 4969/udp in the container (69 outside). UI languages: English and German (`Resources/Texts/*.json`).
 Accent: amber `#b45309` (white text 5.0:1) – not yet in MatDesign's registry (`AppRegistry.cs`, `matui.apps.css`): add it there.
+The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLOR-12).
 
 ## Build / run / test
 
