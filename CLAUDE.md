@@ -32,7 +32,7 @@ The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLO
 - **The agent's windows** can be tested as a normal user too: `mathub-agent run` and `mathub-agent tray --auto --snapshot <folder>` with the same
   `MATHUB_AGENT_DATA` (it names the pipe), `kiosk --snapshot file.png`; `MATHUB_AGENT_LANGUAGE=de|en`, `MATHUB_AGENT_COMPUTER` (the name in the pictures).
   Never run a script with a restart, a rename or a domain join on the developer's computer.
-- **Real tests are end to end** in a browser (Playwright with the installed Edge, `channel: 'msedge'`) – and with the real agent: `MATHUB_AGENT_DATA=<folder>`
+- **Real tests are end to end** in a browser (Playwright's own headless shell via `__launchTarget()`) – and with the real agent: `MATHUB_AGENT_DATA=<folder>`
   lets a normal user run `mathub-agent enroll --server http://localhost:4910 --key …` and `mathub-agent run` without installing the service. Never put the
   inventory of a real computer into the docs: the screenshots use generic clients sent through the agent API.
 - **Migrations:** `dotnet ef migrations add <Name> -p src/MatHub -o Data/Migrations` (local tool in `dotnet-tools.json`). Applied at start-up.
