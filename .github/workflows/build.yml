@@ -32,8 +32,7 @@ jobs:
         include:
           - { part: live, os: windows-latest }
           - { part: updates, os: windows-latest }
-          # an older Windows: more updates are missing
-          - { part: ring, os: windows-2022 }
+          - { part: ring, os: windows-latest }
     env:
       MATHUB_URL: http://localhost:4917
       MATHUB_OUT: ${{ github.workspace }}\windows-out

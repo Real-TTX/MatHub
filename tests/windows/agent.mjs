@@ -150,7 +150,9 @@ if (ready) {
 // ---- live ---------------------------------------------------------------------------------------------------------------------------------------------
 
 // the tray of the person: which file it runs from, and whose it is
-const trays = () => ps(`Get-CimInstance Win32_Process -Filter "Name like 'mathub-agent%'" | ? CommandLine -match ' tray' | % { $o=Invoke-CimMethod $_ -MethodName GetOwner; "$($_.ProcessId) $($o.User) session $($_.SessionId) $($_.ExecutablePath)" }`, { ok: false });
+function trays() {
+  return ps(`Get-CimInstance Win32_Process -Filter "Name like 'mathub-agent%'" | ? CommandLine -match ' tray' | % { $o=Invoke-CimMethod $_ -MethodName GetOwner; "$($_.ProcessId) $($o.User) session $($_.SessionId) $($_.ExecutablePath)" }`, { ok: false });
+}
 
 async function message(name) {
   const a = await live(id, 'message', 'The printers are back.\nPlease try again.');

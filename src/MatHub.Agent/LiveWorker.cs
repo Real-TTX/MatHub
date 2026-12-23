@@ -209,7 +209,7 @@ public sealed class LiveWorker(AgentClient client, AgentSignal signal, UiBroker 
         var depending = new List<string>();
         if (kind == LiveKinds.RestartService && service.Status != ServiceControllerStatus.Stopped)
         {
-            Depending(service, depending);
+            Depending(name, depending);
         }
 
         if (kind is LiveKinds.StopService or LiveKinds.RestartService && service.Status != ServiceControllerStatus.Stopped)
@@ -254,8 +254,10 @@ public sealed class LiveWorker(AgentClient client, AgentSignal signal, UiBroker 
     }
 
     /// <summary>The running services that need this one, in the order they have to start: first those the others need.</summary>
-    private static void Depending(ServiceController service, List<string> found)
+    private static void Depending(string name, List<string> found)
     {
+        // a controller of its own: Stop() of the caller's one uses the same list
+        using var service = new ServiceController(name);
         foreach (var other in service.DependentServices)
         {
             using (other)
@@ -264,7 +266,7 @@ public sealed class LiveWorker(AgentClient client, AgentSignal signal, UiBroker 
                 {
                     found.Remove(other.ServiceName);
                     found.Add(other.ServiceName);
-                    Depending(other, found);
+                    Depending(other.ServiceName, found);
                 }
             }
         }

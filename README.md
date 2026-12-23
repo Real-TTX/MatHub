@@ -107,8 +107,8 @@ to `%ProgramFiles%\MatHub Agent` and runs as the service **MatHub Agent** (Local
   rights): what goes, **Also delete my data** (off: the settings in `%ProgramData%\MatHub Agent` stay) and **Uninstall**. Without a window:
   `mathub-agent uninstall --quiet [--delete-data]`. `mathub-agent install --quiet --url <server> --code <key>` is the same as `--server` / `--key`; exit code 0 when
   it worked, else the message on the error output and in `setup.log` of the data folder. `mathub-agent inventory` shows what it would send.
-- **The tray and the kiosk**: the install puts **MatHub Kiosk** into the start menu and starts `mathub-agent tray` at every sign-in (the autostart value
-  **MatHub Agent Tray**, a symbol beside the clock). Its dot and its tooltip say the state (green running, amber waiting for an approval or for the server, red
+- **The tray and the kiosk**: the install puts **MatHub Kiosk** into the start menu and starts `mathub-agent tray` for everybody who is signed in and at every
+  sign-in (the autostart value **MatHub Agent Tray**, a symbol beside the clock). Its dot and its tooltip say the state (green running, amber waiting for an approval or for the server, red
   stopped, grey not set up), which it reads from the status channel `mathub-agent-status` of the service (never a secret); a left click opens the kiosk, the menu
   has the version, the state, **Open MatHub Kiosk**, **Info …**, the service (start, stop, restart, with administrator rights) and **Quit** (it ends the tray,
   not the service). The tray shows the dialogs of scripts; the tray and the kiosk talk to the service through a local named pipe, so the person's process never sees the secret of

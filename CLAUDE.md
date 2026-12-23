@@ -30,6 +30,9 @@ The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLO
   `TextCatalogTests` checks every key of the code and the scripts in both languages; `ScriptTests` the compiler; `BootTests` the answer file and the iPXE scripts;
   `AgentTests` the winget tables (the agent's `Winget.cs` and `ProcessRunner.cs` are compiled into the tests); `HubTests` enrollment, jobs, roles, the planner;
   `EnterpriseTests` compliance, windows, rings, the second factor (RFC 6238), reports, licences, and that each is closed without its permission.
+- **The agent on a real Windows** (`tests/windows/agent.mjs`, job `windows-agent` of build.yml, by hand: `gh workflow run build.yml --ref <branch> -f windows=true`): server and agent on
+  throwaway machines of GitHub – `live` (processes, services, messages, crash, self-update, uninstall), `updates` (one update, the question before a restart) and `ring` (a ring installs by itself).
+  Run it after every change to `src/MatHub.Agent`. A restart is taken back there (`shutdown /a`): that the agent is back after a real one is not covered. The script refuses to run anywhere else.
 - **Run / test the app: always rebuild the container** (`./scripts/redeploy.ps1`, `-Clean` for empty volumes). CSS, JS and cshtml are baked into the image.
 - **Test account (always):** `admin@example.com` / `Start12345` – the first account of a fresh stack (it becomes the administrator).
 - **The agent's windows** can be tested as a normal user too: `mathub-agent run` and `mathub-agent tray --auto --snapshot <folder>` with the same
@@ -97,6 +100,7 @@ src/MatHub.Agent             Program (commands), Setup (install/enroll/uninstall
                              Updater (self-update, apply-update), AgentConfig (DPAPI, ACL), AgentInfo (names of AGENT-01, version and channel, folders, pipe names),
                              AgentStatus (conditions, the four tray states, the snapshot, AgentStatusBoard), StatusPipe (the status channel `mathub-agent-status`), InstalledApp (the values of the entry),
                              UiBroker (the named pipe of the service: kiosk, dialogs; AgentSignal wakes the loop; UiPipe = the client, `ask`; PipeTrust checks the server process)
+                             Sessions (the service starts the tray in the session of everybody who is signed in: after an installation and after an update)
   src/MatHub.Agent/MatDesktop  a COPY of MatDesktop's tokens (MatTokens.g.cs, MatColor.cs, MatPalette.cs + matdesktop.version): never edit, copy again
   src/MatHub.Agent/Ui        WinForms in the session of the person: TrayApp (`tray`: the dot of the state, the menu of TrayMenuModel, Info, the service, Quit, the dialog loop), TrayIcons,
                              AgentWindows (AgentWindow = the chrome of AGENT-05, InfoWindow, UninstallWindow), KioskWindow (`kiosk`), DialogWindow (message, question, form/wizard),
