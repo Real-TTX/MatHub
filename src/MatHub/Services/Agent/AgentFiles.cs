@@ -94,7 +94,10 @@ public sealed class AgentFiles(IConfiguration configuration, ILogger<AgentFiles>
         $file = Join-Path $env:TEMP ('mathub-agent-' + [guid]::NewGuid().ToString('N') + '.exe')
         Write-Host 'MatHub: downloading the agent ...'
         Invoke-WebRequest -UseBasicParsing -Uri "$server/agent/mathub-agent.exe" -OutFile $file
-        $hash = (Get-FileHash -Algorithm SHA256 -Path $file).Hash.ToLowerInvariant()
+        # not Get-FileHash: a Windows PowerShell started from PowerShell 7 does not find it
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $stream = [IO.File]::OpenRead($file)
+        try { $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() } finally { $stream.Dispose(); $sha.Dispose() }
         if ($hash -ne $expected) {
             Remove-Item $file -Force
             throw "MatHub: the download does not match (SHA-256 $hash)."

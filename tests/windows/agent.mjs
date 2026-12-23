@@ -50,10 +50,10 @@ async function until(what, seconds, probe, every = 2000) {
 }
 
 // PowerShell 5.1, the one every Windows has
-function ps(script, { ok = true } = {}) {
+function ps(script, { ok = true, env = { ...process.env, PSModulePath: undefined } } = {}) {
   const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand',
-    Buffer.from(`$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; ${script}`, 'utf16le').toString('base64')], { encoding: 'utf8', maxBuffer: 1 << 26 });
-  if (ok && r.status !== 0) throw new Error(`PowerShell ${r.status}: ${(r.stderr || r.stdout).slice(0, 800)}`);
+    Buffer.from(`$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; ${script}`, 'utf16le').toString('base64')], { encoding: 'utf8', maxBuffer: 1 << 26, env });
+  if (ok && r.status !== 0) throw new Error(`PowerShell ${r.status}: ${(r.stderr || r.stdout).replace(/<[^>]+>|_x000[DA]_|#< CLIXML/g, ' ').replace(/\s+/g, ' ').slice(0, 800)}`);
   return r.stdout.trim();
 }
 
@@ -130,7 +130,7 @@ const ready = await check('Install the agent with the line of the page', async (
   const text = await page.evaluate(() => document.body.innerText + ' ' + [...document.querySelectorAll('input')].map(i => i.value).join(' '));
   const key = /-Key\s+["']?(mhk_[A-Za-z0-9_-]+)/.exec(text)?.[1];
   must(key, 'no key on the page');
-  const said = ps(`& ([scriptblock]::Create((irm '${base}/agent/install.ps1'))) -Key '${key}' *>&1 | Out-String`);
+  const said = ps(`& ([scriptblock]::Create((irm '${base}/agent/install.ps1'))) -Key '${key}' *>&1 | Out-String`, { env: process.env }); // as it is: started from PowerShell 7
   must(/installed and running/.test(said), said);
   id = await until('the client', 90, () => sql('select "Id" from "Client" where "LastInventoryDate" is not null limit 1'));
   return `client ${id} with its inventory`;
