@@ -11,6 +11,10 @@ on:
         description: 'Only test the agent on a real Windows (live actions, updates, restart) – builds no image'
         type: boolean
         default: false
+      vm:
+        description: 'Only test the agent on a Windows 11 that really restarts (a virtual machine with the evaluation version of Microsoft, hours) – builds no image'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -89,8 +93,76 @@ jobs:
           path: windows-out
           retention-days: 7
 
+  # The agent on a Windows 11 that really restarts: tests/windows/restart.mjs (by hand only: gh workflow run build.yml --ref <branch> -f vm=true). The evaluation version
+  # comes from Microsoft for every run and goes with the runner: never keep or upload it.
+  windows-vm:
+    if: github.event_name == 'workflow_dispatch' && inputs.vm
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mathub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      MATHUB_URL: http://localhost:4917
+      MATHUB_OUT: ${{ github.workspace }}/windows-out
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Virtual machine, Windows, the server and the agent
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          df -h / /mnt; free -g; ls -l /dev/kvm
+          space=$(df --output=avail,target / /mnt | tail -n +2 | sort -rn | head -1 | awk '{print $2}')
+          vm="${space%/}/mathub-vm"; sudo mkdir -p "$vm"; sudo chown "$USER" "$vm"; echo "VM=$vm" >> "$GITHUB_ENV"
+          # Windows 11 Enterprise, evaluation, 64 bit, English (microsoft.com/evalcenter)
+          curl -fsSL --retry 5 --retry-all-errors -w '%{url_effective} %{size_download} bytes in %{time_total} s\n' -o "$vm/windows.iso" 'https://go.microsoft.com/fwlink/?linkid=2334167&clcid=0x409&culture=en-us&country=us' & iso=$!
+          (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf genisoimage) > /tmp/apt.log 2>&1 & apt=$!
+          dotnet publish src/MatHub/MatHub.csproj -c Release -o artifacts/server
+          dotnet publish src/MatHub.Agent/MatHub.Agent.csproj -c Release -r win-x64 -o artifacts/server/agent -p:Channel=nightly -p:BuildNumber=1
+          dotnet msbuild src/MatHub.Agent/MatHub.Agent.csproj -getProperty:InformationalVersion -p:Channel=nightly -p:BuildNumber=1 | tr -d '[:space:]' > artifacts/server/agent/agent.version
+          (cd tests/windows && npm install --no-audit --no-fund && npx playwright-core install chromium-headless-shell)
+          wait $apt || { tail -30 /tmp/apt.log; exit 1; }
+          wait $iso
+          qemu-system-x86_64 --version | head -1; ls -l /usr/share/OVMF "$vm"
+
+      - name: Test
+        shell: bash
+        run: |
+          mkdir -p windows-out data
+          export ASPNETCORE_URLS=http://0.0.0.0:4917 MAT_PUBLIC_URL=http://10.0.2.2:4917 DataDirectory="$PWD/data"
+          export ConnectionStrings__Default='Host=localhost;Username=postgres;Password=postgres;Database=mathub'
+          (cd artifacts/server && exec dotnet MatHub.dll) > windows-out/server.log 2>&1 &
+          for i in $(seq 60); do curl -fso /dev/null "$MATHUB_URL/Account/Login" && up=1 && break; sleep 1; done
+          [ -n "$up" ] || { tail -60 windows-out/server.log; exit 1; }
+          node tests/windows/restart.mjs "$VM/windows.iso" "$VM"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-vm
+          path: windows-out
+          retention-days: 7
+
   build:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.windows) }}
+    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.windows || inputs.vm)) }}
     runs-on: ubuntu-latest
 
     # the tests of the business layer run against a real PostgreSQL (each test creates and drops a database of its own)

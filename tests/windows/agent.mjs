@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { administrator, agentConsoles, agentTrays, agentWindows, check, must, pressButton, report, say, sleep, until } from './common.mjs';
 
 if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted') {
   console.error('This test changes the computer it runs on. It only runs on a throwaway machine of GitHub Actions.');
@@ -15,39 +16,6 @@ const part = process.argv[2] ?? 'live';
 const base = process.env.MATHUB_URL ?? 'http://localhost:4917';
 const out = path.resolve(process.env.MATHUB_OUT ?? 'windows-out');
 fs.mkdirSync(out, { recursive: true });
-
-const results = [];
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const say = text => console.log(`${new Date().toISOString().slice(11, 19)} ${text}`);
-
-async function check(name, run, { soft = false } = {}) {
-  const start = Date.now();
-  try {
-    const note = await run();
-    results.push([soft ? 'info' : 'ok', name, note ?? '', Date.now() - start]);
-    say(`OK    ${name}${note ? ` – ${note}` : ''}`);
-    return true;
-  } catch (e) {
-    results.push([soft ? 'info' : 'FAIL', name, String(e.message ?? e).slice(0, 600), Date.now() - start]);
-    say(`${soft ? 'INFO ' : 'FAIL '} ${name} – ${String(e.message ?? e).slice(0, 1200)}`);
-    return false;
-  }
-}
-
-function must(condition, message) {
-  if (!condition) throw new Error(message);
-}
-
-async function until(what, seconds, probe, every = 2000) {
-  const end = Date.now() + seconds * 1000;
-  let last;
-  for (;;) {
-    last = await probe();
-    if (last) return last;
-    if (Date.now() > end) throw new Error(`${what}: not within ${seconds} s`);
-    await sleep(every);
-  }
-}
 
 // PowerShell 5.1, the one every Windows has
 function ps(script, { ok = true, env = { ...process.env, PSModulePath: undefined } } = {}) {
@@ -65,46 +33,16 @@ const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1360, height: 900 } });
 context.setDefaultTimeout(20000);
 const page = await context.newPage();
+const admin = administrator(page, base);
+const { submit, submitConfirmed, live } = admin;
 const shot = name => page.screenshot({ path: path.join(out, `${part}-${name}.png`) }).catch(() => {});
-
-async function submit(selector) {
-  await Promise.all([page.waitForNavigation(), page.locator(selector).first().click()]);
-}
-
-// a button that asks first (data-confirm): the dialog of MatUi
-async function submitConfirmed(selector) {
-  await page.locator(selector).first().click();
-  const yes = page.locator('dialog[open] button[value=ok]').last();
-  await yes.waitFor({ state: 'visible' });
-  await Promise.all([page.waitForNavigation(), yes.click()]);
-}
-
-async function live(id, kind, argument) {
-  if (!page.url().includes(`/clients/${id}/live`)) await page.goto(`${base}/clients/${id}/live`);
-  return page.evaluate(async ([id, kind, argument]) => {
-    const body = new FormData();
-    if (argument !== undefined) body.append('argument', argument);
-    const token = document.querySelector('input[name=__RequestVerificationToken], meta[name=csrf-token]');
-    const r = await fetch(`/live/clients/${id}/${kind}`, { method: 'POST', body, headers: { RequestVerificationToken: token?.value ?? token?.content ?? '' } });
-    return r.ok ? r.json() : { ok: false, error: `HTTP ${r.status}` };
-  }, [id, kind, argument]);
-}
 
 const screen = name => ps(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height
   $g=[Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save('${path.join(out, `${part}-${name}.png`)}')`, { ok: false });
 
-// the windows of the agent on the desktop, and a click on one of their buttons, the way a person sees them (UI Automation)
-const windows = () => ps(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $ids=@(Get-Process mathub-agent -ErrorAction SilentlyContinue | % Id)
-  [Windows.Automation.AutomationElement]::RootElement.FindAll('Children',[Windows.Automation.Condition]::TrueCondition) | ? { $ids -contains $_.Current.ProcessId } | % { $_.Current.Name }`, { ok: false });
-const press = button => ps(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms; $ids=@(Get-Process mathub-agent | % Id)
-  $w=[Windows.Automation.AutomationElement]::RootElement.FindAll('Children',[Windows.Automation.Condition]::TrueCondition) | ? { $ids -contains $_.Current.ProcessId } | select -First 1
-  if (-not $w) { throw 'no window' }
-  $names=@($w.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition) | % { $_.Current.Name })
-  $b=$w.FindFirst('Descendants',(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,'${button}')))
-  if (-not $b) { throw ('no button ${button} in: ' + ($names -join ' | ')) }
-  $p=$null; if ($b.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$p)) { $p.Invoke(); 'invoked' } else {
-    Add-Type -Namespace N -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,uint x,uint y,uint d,int e);'
-    $r=$b.Current.BoundingRectangle; [void][N.U]::SetCursorPos([int]($r.X+$r.Width/2),[int]($r.Y+$r.Height/2)); [N.U]::mouse_event(2,0,0,0,0); [N.U]::mouse_event(4,0,0,0,0); 'clicked' }`);
+// the windows of the agent on the desktop, and a click on one of their buttons
+const windows = () => ps(agentWindows, { ok: false });
+const press = button => ps(pressButton(button));
 
 const startTray = () => spawn(installed, ['tray'], { detached: true, stdio: 'ignore' }).unref();
 const lastRun = kind => rows(`select r."Id", r."Status", coalesce(r."ExitCode"::text,''), replace(coalesce(r."Output",''), E'\\n', ' | ') from "JobRun" r join "Job" j on j."Id"=r."JobId" where j."Kind"=${kind} order by r."Id" desc limit 1`)[0];
@@ -113,23 +51,10 @@ const kinds = { patchInstall: 8, patchRestart: 9, ask: 2, force: 3 }; // JobKind
 // ---- the way of an administrator: account, key, the line for the PowerShell ---------------------------------------------------------------------------
 
 let id;
-await check('First account', async () => {
-  await page.goto(`${base}/Account/Register`);
-  await page.fill('[name=DisplayName]', 'Alex Admin');
-  await page.fill('[name=Email]', 'admin@example.com');
-  for (const f of await page.$$('input[type=password]')) await f.fill('Start12345');
-  await submit('main form button[type=submit], form button[type=submit]');
-  must(!page.url().includes('/Account/'), `still on ${page.url()}`);
-});
+await check('First account', () => admin.firstAccount());
 
 const ready = await check('Install the agent with the line of the page', async () => {
-  await page.goto(`${base}/enrollment/edit`);
-  await page.fill('[name=Name]', 'Test');
-  await page.evaluate(() => { const a = document.querySelector('input[type=checkbox][name=AutoApprove]'); if (a && !a.checked) a.click(); });
-  await submit('main button[type=submit].mat-btn--primary');
-  const text = await page.evaluate(() => document.body.innerText + ' ' + [...document.querySelectorAll('input')].map(i => i.value).join(' '));
-  const key = /-Key\s+["']?(mhk_[A-Za-z0-9_-]+)/.exec(text)?.[1];
-  must(key, 'no key on the page');
+  const key = await admin.enrollmentKey();
   const said = ps(`& ([scriptblock]::Create((irm '${base}/agent/install.ps1'))) -Key '${key}' *>&1 | Out-String`, { env: process.env }); // as it is: started from PowerShell 7
   must(/installed and running/.test(said), said);
   id = await until('the client', 90, () => sql('select "Id" from "Client" where "LastInventoryDate" is not null limit 1'));
@@ -151,12 +76,12 @@ if (ready) {
 
 // the tray of the person: which file it runs from, and whose it is
 function trays() {
-  return ps(`Get-CimInstance Win32_Process -Filter "Name like 'mathub-agent%'" | ? CommandLine -match ' tray' | % { $o=Invoke-CimMethod $_ -MethodName GetOwner; "$($_.ProcessId) $($o.User) session $($_.SessionId) $($_.ExecutablePath)" }`, { ok: false });
+  return ps(agentTrays, { ok: false });
 }
 
 // a black window of the agent: its title is the path of the program
 function consoles() {
-  return ps(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; [Windows.Automation.AutomationElement]::RootElement.FindAll('Children',[Windows.Automation.Condition]::TrueCondition) | % { $_.Current.Name } | ? { $_ -match 'mathub-agent|MatHub Agent\\\\' }`, { ok: false });
+  return ps(agentConsoles, { ok: false });
 }
 
 async function message(name) {
@@ -357,17 +282,10 @@ async function updates() {
 
     await check('A ring installs the rest by itself and takes Windows Update over', async () => {
       const left = missing();
-      await page.goto(`${base}/patches/rings/edit`);
-      await page.fill('[name=Name]', 'Everything');
-      await page.evaluate(() => {
-        for (const c of document.querySelectorAll('input[name=AutoClasses]')) c.checked = !['driver', 'feature'].includes(c.value);
-        document.querySelector('[name=DelayDays]').value = '0';
-        document.querySelector('input[name=Reboot][value=Never]').click();
-      });
       const before = Number(lastRun(kinds.patchInstall)?.[0] ?? 0);
       // the hour after an installation is over
       sql(`update "JobRun" set "FinishedDate"="FinishedDate" - interval '7 hours'`);
-      await submit('main button[type=submit].mat-btn--primary');
+      await admin.ring('Never');
       await until('the policy', 120, () => noAuto() === '1', 5000);
       if (left.length === 0) { must(part !== 'ring', 'nothing was left to install'); return 'policy set; nothing was left to install'; }
       const job = await until('the run', 3000, () => { const r = lastRun(kinds.patchInstall); return r && Number(r[0]) > before && !['1', '2'].includes(r[1]) && r; }, 10000);
@@ -440,9 +358,5 @@ async function updates() {
 await browser.close();
 ps(`Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='MatHub Agent'} -ErrorAction SilentlyContinue | sort TimeCreated | % { $_.TimeCreated.ToString('HH:mm:ss') + ' ' + $_.LevelDisplayName + ' ' + $_.Message } | Set-Content -Encoding utf8 '${path.join(out, `${part}-agent.log`)}'
   Copy-Item 'C:\\ProgramData\\MatHub Agent\\*.log' '${out}' -ErrorAction SilentlyContinue`, { ok: false });
-const table = ['| | Check | Result | s |', '|---|---|---|---|', ...results.map(([s, n, t, ms]) => `| ${s} | ${n} | ${t.replace(/[|\r\n]+/g, ' ').slice(0, 300)} | ${(ms / 1000).toFixed(1)} |`)].join('\n');
-fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY ?? path.join(out, 'summary.md'), `### Agent on Windows: ${part}\n\n${table}\n`);
-console.log(table);
-const failed = results.filter(r => r[0] === 'FAIL').length;
-console.log(`${results.length} checks, ${failed} failed`);
+const failed = report(`Agent on Windows: ${part}`, path.join(out, 'summary.md'));
 process.exit(failed || !ready ? 1 : 0);
