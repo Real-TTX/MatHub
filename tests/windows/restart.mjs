@@ -60,7 +60,9 @@ const pages = await check('First account, three scripts and a sequence with a re
   await script('Long', 'Start-Sleep 600');
   await page.goto(`${base}/sequences/edit`);
   await page.fill('[name=Name]', 'Across a restart');
-  for (const kind of ['Script', 'Restart', 'Script']) await page.locator(`[data-step-add=${kind}]`).click();
+  // a new one begins with a script, a restart and an inventory: the last one makes room for the second script
+  await page.locator('[data-step][data-kind=Inventory] [data-step-remove]').click();
+  await page.locator('[data-step-add=Script]').click();
   const choices = page.locator('[data-step] select[data-part=ScriptId]');
   await choices.nth(0).selectOption({ label: 'Before' });
   await choices.nth(1).selectOption({ label: 'After' });
