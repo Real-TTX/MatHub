@@ -97,7 +97,7 @@ jobs:
   # comes from Microsoft for every run and goes with the runner: never keep or upload it.
   windows-vm:
     if: github.event_name == 'workflow_dispatch' && inputs.vm
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # the browser of Playwright does not know 26.04 yet
     timeout-minutes: 350
     services:
       postgres:
