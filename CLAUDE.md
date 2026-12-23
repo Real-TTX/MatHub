@@ -100,6 +100,7 @@ src/MatHub.Agent             Program (commands), Setup (install/enroll/uninstall
                              Updater (self-update, apply-update), AgentConfig (DPAPI, ACL), AgentInfo (names of AGENT-01, version and channel, folders, pipe names),
                              AgentStatus (conditions, the four tray states, the snapshot, AgentStatusBoard), StatusPipe (the status channel `mathub-agent-status`), InstalledApp (the values of the entry),
                              UiBroker (the named pipe of the service: kiosk, dialogs; AgentSignal wakes the loop; UiPipe = the client, `ask`; PipeTrust checks the server process)
+                             a console program with windows: tray, kiosk and the uninstall window leave a console of their own (UiApp.LeaveOwnConsole, consoleAllocationPolicy in app.manifest),
                              Sessions (the service starts the tray in the session of everybody who is signed in: after an installation and after an update)
   src/MatHub.Agent/MatDesktop  a COPY of MatDesktop's tokens (MatTokens.g.cs, MatColor.cs, MatPalette.cs + matdesktop.version): never edit, copy again
   src/MatHub.Agent/Ui        WinForms in the session of the person: TrayApp (`tray`: the dot of the state, the menu of TrayMenuModel, Info, the service, Quit, the dialog loop), TrayIcons,

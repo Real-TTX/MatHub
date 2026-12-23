@@ -154,6 +154,11 @@ function trays() {
   return ps(`Get-CimInstance Win32_Process -Filter "Name like 'mathub-agent%'" | ? CommandLine -match ' tray' | % { $o=Invoke-CimMethod $_ -MethodName GetOwner; "$($_.ProcessId) $($o.User) session $($_.SessionId) $($_.ExecutablePath)" }`, { ok: false });
 }
 
+// a black window of the agent: its title is the path of the program
+function consoles() {
+  return ps(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; [Windows.Automation.AutomationElement]::RootElement.FindAll('Children',[Windows.Automation.Condition]::TrueCondition) | % { $_.Current.Name } | ? { $_ -match 'mathub-agent|MatHub Agent\\\\' }`, { ok: false });
+}
+
 async function message(name) {
   const a = await live(id, 'message', 'The printers are back.\nPlease try again.');
   must(a.ok, JSON.stringify(a));
@@ -169,9 +174,23 @@ async function liveActions() {
   await check('The symbol beside the clock is there without a new sign-in', async () => {
     const t = await until('the tray', 30, () => trays());
     must(!/SYSTEM/i.test(t) && t.split('\n').length === 1, t);
+    must(!consoles(), `a console window: ${consoles()}`);
     await sleep(3000);
     await message('message-after-install');
     return t;
+  });
+  await check('The sign-in and the start menu open no console window', async () => {
+    ps(`Get-CimInstance Win32_Process -Filter "Name='mathub-agent.exe'" | ? CommandLine -match ' tray' | % { Stop-Process -Id $_.ProcessId -Force }`);
+    // as Windows does it: through the shell, from the desktop
+    ps(`$shell=New-Object -ComObject Shell.Application; $shell.ShellExecute('${installed}','tray'); Start-Sleep 5; $shell.ShellExecute("$env:ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\MatHub Kiosk.lnk")`);
+    await sleep(6000);
+    screen('kiosk');
+    must(trays(), 'no tray');
+    const open = windows();
+    must(/MatHub/.test(open), `no kiosk: ${open}`);
+    must(!consoles(), `a console window: ${consoles()}`);
+    ps(`Get-CimInstance Win32_Process -Filter "Name='mathub-agent.exe'" | ? CommandLine -match ' kiosk' | % { Stop-Process -Id $_.ProcessId -Force }`);
+    return `window "${open}"`;
   });
   await check('The console runs as SYSTEM', async () => {
     const t = Date.now();
@@ -282,6 +301,7 @@ async function liveActions() {
     must(t.split('\n').length === 1, t);
     await sleep(3000);
     await message('message-after-update');
+    must(!consoles(), `a console window: ${consoles()}`);
     return `${version}, Installed apps ${entry}, tray ${t}`;
   });
   await check('Uninstall leaves nothing', async () => {

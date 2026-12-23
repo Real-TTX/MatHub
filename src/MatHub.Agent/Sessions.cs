@@ -107,6 +107,7 @@ public static class Sessions
     private static void Start(int session, string command)
     {
         const uint UnicodeEnvironment = 0x400;
+        const uint NoConsoleWindow = 0x08000000;
         if (!WTSQueryUserToken((uint)session, out var token))
         {
             throw new Win32Exception(Marshal.GetLastPInvokeError());
@@ -121,7 +122,7 @@ public static class Sessions
             }
 
             var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = @"winsta0\default" };
-            if (!CreateProcessAsUser(token, AgentInfo.InstalledExe, new StringBuilder(command), IntPtr.Zero, IntPtr.Zero, false, environment == IntPtr.Zero ? 0 : UnicodeEnvironment, environment,
+            if (!CreateProcessAsUser(token, AgentInfo.InstalledExe, new StringBuilder(command), IntPtr.Zero, IntPtr.Zero, false, NoConsoleWindow | (environment == IntPtr.Zero ? 0 : UnicodeEnvironment), environment,
                     AgentInfo.InstallDirectory, ref startup, out var started))
             {
                 throw new Win32Exception(Marshal.GetLastPInvokeError());

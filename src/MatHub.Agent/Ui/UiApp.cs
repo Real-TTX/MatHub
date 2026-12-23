@@ -33,6 +33,24 @@ internal static class UiApp
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr window, int command);
 
+    [DllImport("kernel32.dll")]
+    private static extern uint GetConsoleProcessList([Out] uint[] processes, uint count);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool FreeConsole();
+
+    /// <summary>
+    /// The agent is a console program, so Windows opens a console window for it when the sign-in or the start menu starts it. Nobody needs that one: it goes. The
+    /// console of somebody who typed the command stays (then more than this process is in it).
+    /// </summary>
+    private static void LeaveOwnConsole()
+    {
+        if (GetConsoleProcessList(new uint[2], 2) == 1)
+        {
+            FreeConsole();
+        }
+    }
+
     private static string? Option(string[] args, string name)
     {
         var i = Array.IndexOf(args, name);
@@ -41,6 +59,7 @@ internal static class UiApp
 
     public static int Run(string mode, string[] args)
     {
+        LeaveOwnConsole();
         var snapshot = Option(args, "--snapshot");
         var auto = args.Contains("--auto") || snapshot is not null;
         return OnUiThread(() => mode == "tray" ? Tray(auto, snapshot, Option(args, "--after")) : Kiosk(snapshot));
@@ -69,6 +88,7 @@ internal static class UiApp
     /// </summary>
     public static int Uninstall(string[] args)
     {
+        LeaveOwnConsole();
         var snapshot = Option(args, "--snapshot");
         if (snapshot is null && !Setup.IsAdministrator())
         {
