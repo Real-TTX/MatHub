@@ -55,7 +55,14 @@ jobs:
           Publish-Agent 'artifacts/server/agent' @('-p:Channel=nightly', '-p:BuildNumber=1')
           if ('${{ matrix.part }}' -eq 'live') { Publish-Agent 'artifacts/next' @('-p:Channel=nightly', '-p:BuildNumber=2') }
 
-      - name: Start the database and the server
+      - name: Browser
+        run: |
+          cd tests/windows
+          npm install --no-audit --no-fund
+          npx playwright-core install chromium-headless-shell
+
+      # one step: what a step starts does not outlive it
+      - name: Test
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -67,18 +74,10 @@ jobs:
           $env:DataDirectory = "$PWD\data"
           $env:ConnectionStrings__Default = 'Host=localhost;Username=postgres;Password=root;Database=mathub'
           Start-Process dotnet -ArgumentList 'MatHub.dll' -WorkingDirectory artifacts/server -RedirectStandardOutput windows-out/server.log -RedirectStandardError windows-out/server.err.log
-          foreach ($i in 1..60) { try { Invoke-WebRequest "$env:MATHUB_URL/Account/Login" -UseBasicParsing | Out-Null; 'up'; exit 0 } catch { Start-Sleep 1 } }
-          Get-Content windows-out/server.log, windows-out/server.err.log -Tail 60
-          exit 1
-
-      - name: Browser
-        run: |
-          cd tests/windows
-          npm install --no-audit --no-fund
-          npx playwright-core install chromium-headless-shell
-
-      - name: Test
-        run: node tests/windows/agent.mjs ${{ matrix.part }}
+          foreach ($i in 1..60) { try { Invoke-WebRequest "$env:MATHUB_URL/Account/Login" -UseBasicParsing | Out-Null; $up = $true; break } catch { Start-Sleep 1 } }
+          if (-not $up) { Get-Content windows-out/server.log, windows-out/server.err.log -Tail 60; exit 1 }
+          node tests/windows/agent.mjs ${{ matrix.part }}
+          exit $LASTEXITCODE
 
       - uses: actions/upload-artifact@v4
         if: always()

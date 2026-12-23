@@ -63,7 +63,16 @@ public sealed class JobRunner(AgentClient client, UiBroker broker, ILogger<JobRu
     private async Task<RunResult> PatchesAsync(string ids, TimeSpan timeout, CancellationToken ct)
     {
         var result = Result(await WindowsUpdate.InstallAsync(ids, timeout, ct), InstallerOk);
-        await client.SendPatchesAsync(await WindowsUpdate.ScanAsync(ct), ct);
+        try
+        {
+            await client.SendPatchesAsync(await WindowsUpdate.ScanAsync(ct), ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            // the server is away for a moment: what was installed stays installed, the next scan tells it
+            logger.LogWarning("The updates are installed, but the server did not take the new list: {Message}", ex.Message);
+        }
+
         return result;
     }
 
