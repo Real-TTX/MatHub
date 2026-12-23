@@ -631,7 +631,7 @@ internal sealed class TrayApp : ApplicationContext
         }
 
         _stop = true;
-        Process.Start(new ProcessStartInfo(AgentInfo.InstalledExe) { ArgumentList = { "tray", "--after", Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) }, UseShellExecute = false });
+        Process.Start(new ProcessStartInfo(AgentInfo.InstalledExe) { CreateNoWindow = true, ArgumentList = { "tray", "--after", Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) }, UseShellExecute = false });
         _ui.Post(_ =>
         {
             _poll.Stop();
