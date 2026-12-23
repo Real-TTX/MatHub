@@ -53,7 +53,7 @@
             <div class="mat-card__head">
                 <h2 class="mat-card__title" id="v-@v.Version.Id">@Ui.Icon("layers")@L["Store.Version", MatHub.Services.Packages.PackageVersions.Show(v.Version.Version)]</h2>
                 <span class="mat-pill mat-pill--@(s switch { VersionStatus.Approved => "ok", VersionStatus.Testing => "info", VersionStatus.New => "warn", _ => "plain" })">@L["Versions.Status." + s]</span>
-                <span class="mh-head-end mh-muted mh-version__meta">@L["Versions.Source." + v.Version.Source] · @Ui.When(v.Version.CreateDate, Model.Zone)@if (v.Version.ApprovedDate is { } ad && s != VersionStatus.New) { <span> · @L["Versions.ApprovedBy", v.ApprovedBy ?? "MatHub"] @Ui.When(ad, Model.Zone)</span> } · @L["Versions.ClientsHave", v.Clients]</span>
+                <span class="mh-head-end mh-muted mh-version__meta">@L["Versions.Source." + v.Version.Source] · @Ui.When(v.Version.CreateDate, Model.Zone, inSentence: true)@if (v.Version.ApprovedDate is { } ad && s != VersionStatus.New && v.ApprovedBy is { } approver) { <span> · @L["Versions.ApprovedBy", approver] @Ui.When(ad, Model.Zone, inSentence: true)</span> } · @L["Versions.ClientsHave", v.Clients]</span>
             </div>
             <div class="mat-card__body">
                 <ul class="mh-installers">
@@ -80,7 +80,7 @@
                             {
                                 <code class="mh-code-name mh-installer__args">@i.Arguments</code>
                             }
-                            @if (Model.CanEdit && s is VersionStatus.New or VersionStatus.Testing)
+                            @if (Model.CanEdit && s == VersionStatus.New)
                             {
                                 <form method="post" asp-page-handler="RemoveInstaller" asp-route-id="@p.Id" asp-route-installer="@i.Id" class="mh-installer__remove">
                                     <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" aria-label="@L["Versions.RemoveInstaller"]" data-tip="@L["Versions.RemoveInstaller"]">@Ui.Icon("trash")</button>
@@ -97,9 +97,13 @@
             <div class="mat-card__body mh-version__actions">
                 @if (Model.CanDeploy)
                 {
-                    @if (s == VersionStatus.New && p.PilotGroupId is not null)
+                    @if (s == VersionStatus.New)
                     {
-                        <form method="post" asp-page-handler="Status" asp-route-id="@p.Id" asp-route-version="@v.Version.Id" asp-route-status="Testing"><button type="submit" class="mat-btn mat-btn--secondary">@Ui.Icon("activity")<span>@L["Versions.Test"]</span></button></form>
+                        <form method="post" asp-page-handler="Status" asp-route-id="@p.Id" asp-route-version="@v.Version.Id" asp-route-status="Testing"><button type="submit" class="mat-btn mat-btn--secondary">@Ui.Icon("activity")<span>@L[p.PilotGroupId is null ? "Versions.TestAlone" : "Versions.Test"]</span></button></form>
+                    }
+                    @if (s == VersionStatus.Testing)
+                    {
+                        <a class="mat-btn mat-btn--secondary" href="/jobs/new?package=@p.Id&version=@v.Version.Id">@Ui.Icon("play")<span>@L["Versions.TryOn"]</span></a>
                     }
                     @if (s is VersionStatus.New or VersionStatus.Testing or VersionStatus.Retired)
                     {
@@ -110,7 +114,7 @@
                         <form method="post" asp-page-handler="Status" asp-route-id="@p.Id" asp-route-version="@v.Version.Id" asp-route-status="Retired"><button type="submit" class="mat-btn mat-btn--ghost" data-confirm="@L["Versions.Retire.Confirm", v.Version.Version]" data-confirm-ok="@L["Versions.Retire"]">@Ui.Icon("x-circle")<span>@L["Versions.Retire"]</span></button></form>
                     }
                 }
-                @if (Model.CanEdit && s is VersionStatus.New or VersionStatus.Testing)
+                @if (Model.CanEdit && s == VersionStatus.New)
                 {
                     <a class="mat-btn mat-btn--ghost" href="/packages/@p.Id/versions?add=@v.Version.Id">@Ui.Icon("plus")<span>@L["Versions.AddPlatform"]</span></a>
                 }

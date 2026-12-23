@@ -42,9 +42,18 @@ public sealed class HubTests
         Assert.True(await t.Db.ClientGroupMembers.AnyAsync(m => m.ClientId == client.Id && m.ClientGroupId == group.Id));
         Assert.Equal("Lab", Assert.Single((await ClientService.GetAsync(t.Db, Admin, client.Id))!.Groups).Name);
 
-        // a reinstall on the same computer finds its client again, with a new secret
+        // the same machine id while the agent still calls: the client waits for an approval (a cloned computer, or someone who read the id)
+        var twin = await EnrollAsync(t, key, "PC-1", "machine-1");
+        Assert.Equal(client.Id, twin.Id);
+        Assert.Equal(ClientStatus.Pending, twin.Status);
+        await ClientService.SetStatusAsync(t.Db, Admin, client.Id, ClientStatus.Active);
+
+        // a reinstall after the agent stopped finds its client again, with a new secret, approved as it was
+        await t.Db.Clients.ExecuteUpdateAsync(s => s.SetProperty(c => c.LastSeenDate, DateTime.UtcNow.AddMinutes(-10)));
+        t.Db.ChangeTracker.Clear();
         var again = await EnrollAsync(t, key, "PC-1", "machine-1");
         Assert.Equal(client.Id, again.Id);
+        Assert.Equal(ClientStatus.Active, again.Status);
         Assert.Equal(1, await t.Db.Clients.CountAsync());
 
         var script = (await ScriptService.SaveAsync(t.Db, Admin, null, new ScriptForm("Hello", null, null, ScriptLanguage.PowerShell, ScriptEditor.Code, 60))).Value!;
@@ -172,7 +181,7 @@ public sealed class HubTests
 
         // the computer has not started again yet: nothing to do; after its new boot the last step comes
         Assert.Empty(await JobService.TakeAsync(t.Db, client.Id, 5));
-        await t.Db.Clients.Where(c => c.Id == client.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.BootDate, DateTime.UtcNow.AddSeconds(5)));
+        await t.Db.Clients.Where(c => c.Id == client.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.BootDate, DateTime.UtcNow.AddMinutes(1)));
         var step3 = Assert.Single(await JobService.TakeAsync(t.Db, client.Id, 5));
         Assert.Equal("Write-Output 'three'", step3.Script);
         Assert.Contains("Finish", step3.Title);
@@ -403,11 +412,136 @@ public sealed class HubTests
         Assert.Equal(test.Id, job.PackageVersionId);
         Assert.Equal(it.Id, Assert.Single(job.Runs).ClientId);
 
-        // without a pilot group there is no test
-        var bare = await PackageWithVersionAsync(t, "1.0");
-        var another = (await PackageVersions.CreateAsync(t.Db, Admin, bare.Id, "2.0", "upload")).Value!;
-        await PackageVersions.AddInstallerAsync(t.Db, Admin, null!, another.Id, new InstallerForm(InstallerArchitecture.Neutral, PackageKind.Winget, WingetId: "Contoso.Editor", WingetVersion: "2.0"), null, null);
-        Assert.False((await PackageVersions.SetStatusAsync(t.Db, Admin, another.Id, VersionStatus.Testing)).Ok);
+        // without a pilot group a version in test goes to nobody by itself
+        var bare = await PackageWithVersionAsync(t, "10.2");
+        await PackageService.AssignAsync(t.Db, Admin, bare.Id, all.Id, AssignmentAction.Install);
+        var another = (await PackageVersions.CreateAsync(t.Db, Admin, bare.Id, "11.0", "upload")).Value!;
+        await PackageVersions.AddInstallerAsync(t.Db, Admin, null!, another.Id, new InstallerForm(InstallerArchitecture.Neutral, PackageKind.Winget, WingetId: "Contoso.Editor", WingetVersion: "11.0"), null, null);
+        Assert.True((await PackageVersions.SetStatusAsync(t.Db, Admin, another.Id, VersionStatus.Testing)).Ok);
+        await Planner.RunOnceAsync(t.Db);
+        Assert.False(await t.Db.Jobs.AnyAsync(j => j.PackageVersionId == another.Id));
+    }
+
+    [DbFact]
+    public async Task A_job_takes_the_approved_version_or_the_one_in_test_never_a_new_one()
+    {
+        await using var t = await TestDatabase.CreateAsync();
+        var client = await EnrollAsync(t, await KeyAsync(t), "PC-1", "m-1");
+        var package = await PackageWithVersionAsync(t, "10.2");
+        var fresh = (await PackageVersions.CreateAsync(t.Db, Admin, package.Id, "11.0", "catalog")).Value!;
+        await PackageVersions.AddInstallerAsync(t.Db, Admin, null!, fresh.Id, new InstallerForm(InstallerArchitecture.Neutral, PackageKind.Winget, WingetId: "Contoso.Editor", WingetVersion: "11.0"), null, null);
+        JobRequest Install(long? version, JobKind kind = JobKind.PackageInstall) => new(kind, null, package.Id, null, [client.Id], [], PackageVersionId: version);
+
+        Assert.Equal("10.2", (await t.Db.PackageVersions.FindAsync((await JobService.CreateAsync(t.Db, Admin, Install(null))).Value!.PackageVersionId))!.Version);
+        Assert.False((await JobService.CreateAsync(t.Db, Admin, Install(fresh.Id))).Ok);
+        Assert.True((await PackageVersions.SetStatusAsync(t.Db, Admin, fresh.Id, VersionStatus.Testing)).Ok);
+        Assert.Equal(fresh.Id, (await JobService.CreateAsync(t.Db, Admin, Install(fresh.Id))).Value!.PackageVersionId);
+
+        // retired: no install, but an uninstall removes what is still there
+        var old = await t.Db.PackageVersions.AsNoTracking().SingleAsync(v => v.Version == "10.2");
+        Assert.True((await PackageVersions.SetStatusAsync(t.Db, Admin, fresh.Id, VersionStatus.Approved)).Ok);
+        Assert.False((await JobService.CreateAsync(t.Db, Admin, Install(old.Id))).Ok);
+        Assert.True((await JobService.CreateAsync(t.Db, Admin, Install(old.Id, JobKind.PackageUninstall))).Ok);
+
+        // the choices of a job: the approved version, the one in test as a choice of its own
+        var choices = await PackageVersions.JobChoicesAsync(t.Db, Admin);
+        Assert.Equal([package.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)], choices.Select(c => c.Value));
+        Assert.Equal((package.Id, (long?)fresh.Id), JobVersionChoice.Parse(package.Id + "@" + fresh.Id));
+    }
+
+    [DbFact]
+    public async Task The_planner_does_not_install_again_what_the_inventory_does_not_confirm()
+    {
+        await using var t = await TestDatabase.CreateAsync();
+        var all = (await GroupService.SaveAsync(t.Db, Admin, null, new GroupForm("All", null, null, GroupKind.Dynamic, GroupRuleField.Name, GroupRuleOperator.StartsWith, "PC-"))).Value!;
+        var client = await EnrollAsync(t, await KeyAsync(t), "PC-1", "m-1");
+        await InventoryAsync(t, client);
+        var package = await PackageWithVersionAsync(t, "11.0");
+        await PackageService.AssignAsync(t.Db, Admin, package.Id, all.Id, AssignmentAction.Install);
+        Assert.Equal(1, (await Planner.RunOnceAsync(t.Db)).Jobs);
+
+        // the install works, but the program reports another version (or none): after the next inventory nothing is tried again
+        var run = Assert.Single(await JobService.TakeAsync(t.Db, client.Id, 1));
+        Assert.True(await JobService.CompleteAsync(t.Db, client.Id, run.RunId, new RunResult { Succeeded = true, ExitCode = 0 }));
+        await InventoryAsync(t, client, ("Contoso Editor", "Contoso.Editor", "10.9"));
+        Assert.Equal(0, (await Planner.RunOnceAsync(t.Db)).Jobs);
+
+        // a newer approved version is tried once again
+        var newer = (await PackageVersions.CreateAsync(t.Db, Admin, package.Id, "12.0", "upload")).Value!;
+        await PackageVersions.AddInstallerAsync(t.Db, Admin, null!, newer.Id, new InstallerForm(InstallerArchitecture.Neutral, PackageKind.Winget, WingetId: "Contoso.Editor", WingetVersion: "12.0"), null, null);
+        await PackageVersions.SetStatusAsync(t.Db, Admin, newer.Id, VersionStatus.Approved);
+        Assert.Equal(1, (await Planner.RunOnceAsync(t.Db)).Jobs);
+    }
+
+    [DbFact]
+    public async Task A_removal_wins_over_an_install_and_takes_the_installer_of_the_version_there()
+    {
+        await using var t = await TestDatabase.CreateAsync();
+        var all = (await GroupService.SaveAsync(t.Db, Admin, null, new GroupForm("All", null, null, GroupKind.Dynamic, GroupRuleField.Name, GroupRuleOperator.StartsWith, "PC-"))).Value!;
+        var kiosk = (await GroupService.SaveAsync(t.Db, Admin, null, new GroupForm("Kiosk", null, null, GroupKind.Dynamic, GroupRuleField.Name, GroupRuleOperator.StartsWith, "PC-K"))).Value!;
+        var key = await KeyAsync(t);
+        var office = await EnrollAsync(t, key, "PC-O1", "m-o1");
+        var terminal = await EnrollAsync(t, key, "PC-K1", "m-k1");
+        await InventoryAsync(t, office);
+        await InventoryAsync(t, terminal, ("Contoso Editor", "Contoso.Editor", "10.2"));
+        var package = await PackageWithVersionAsync(t, "10.2");
+        var newer = (await PackageVersions.CreateAsync(t.Db, Admin, package.Id, "11.0", "upload")).Value!;
+        await PackageVersions.AddInstallerAsync(t.Db, Admin, null!, newer.Id, new InstallerForm(InstallerArchitecture.Neutral, PackageKind.Winget, WingetId: "Contoso.Editor", WingetVersion: "11.0"), null, null);
+        await PackageVersions.SetStatusAsync(t.Db, Admin, newer.Id, VersionStatus.Approved);
+        await PackageService.AssignAsync(t.Db, Admin, package.Id, all.Id, AssignmentAction.Install);
+        await PackageService.AssignAsync(t.Db, Admin, package.Id, kiosk.Id, AssignmentAction.Uninstall);
+
+        await Planner.RunOnceAsync(t.Db);
+        var jobs = await t.Db.Jobs.AsNoTracking().Include(j => j.Runs).ToListAsync();
+        Assert.Equal(2, jobs.Count);
+        var install = Assert.Single(jobs, j => j.Kind == JobKind.PackageInstall);
+        Assert.Equal(office.Id, Assert.Single(install.Runs).ClientId);
+        var removal = Assert.Single(jobs, j => j.Kind == JobKind.PackageUninstall);
+        Assert.Equal(terminal.Id, Assert.Single(removal.Runs).ClientId);
+        Assert.Equal("10.2", (await t.Db.PackageVersions.FindAsync(removal.PackageVersionId))!.Version);
+
+        // nothing twice while they run
+        Assert.Equal(0, (await Planner.RunOnceAsync(t.Db)).Jobs);
+    }
+
+    [DbFact]
+    public async Task A_package_without_detection_remembers_what_it_installed_after_its_jobs_are_gone()
+    {
+        await using var t = await TestDatabase.CreateAsync();
+        var all = (await GroupService.SaveAsync(t.Db, Admin, null, new GroupForm("All", null, null, GroupKind.Dynamic, GroupRuleField.Name, GroupRuleOperator.StartsWith, "PC-"))).Value!;
+        var client = await EnrollAsync(t, await KeyAsync(t), "PC-1", "m-1");
+        await InventoryAsync(t, client);
+        var package = (await PackageService.SaveAsync(t.Db, Admin, null, new PackageForm("Fonts", "Contoso", null, null, DetectionKind.None, null, false))).Value!;
+        var v = (await PackageVersions.CreateAsync(t.Db, Admin, package.Id, "1.0", "upload")).Value!;
+        await PackageVersions.AddInstallerAsync(t.Db, Admin, null!, v.Id, new InstallerForm(InstallerArchitecture.Neutral, PackageKind.Script, InstallScript: "Write-Output fonts"), null, null);
+        await PackageVersions.SetStatusAsync(t.Db, Admin, v.Id, VersionStatus.Approved);
+        await PackageService.AssignAsync(t.Db, Admin, package.Id, all.Id, AssignmentAction.Install);
+        Assert.Equal(1, (await Planner.RunOnceAsync(t.Db)).Jobs);
+        var run = Assert.Single(await JobService.TakeAsync(t.Db, client.Id, 1));
+        await JobService.CompleteAsync(t.Db, client.Id, run.RunId, new RunResult { Succeeded = true, ExitCode = 0 });
+        await InventoryAsync(t, client);
+
+        // housekeeping deleted the jobs: still installed
+        await t.Db.Jobs.ExecuteDeleteAsync();
+        Assert.Equal(0, (await Planner.RunOnceAsync(t.Db)).Jobs);
+        Assert.True((await t.Db.ClientPackages.AsNoTracking().SingleAsync()).Installed);
+    }
+
+    [DbFact]
+    public async Task Versions_keep_their_state_and_their_installers()
+    {
+        await using var t = await TestDatabase.CreateAsync();
+        var package = await PackageWithVersionAsync(t, "1.0");
+        var second = (await PackageVersions.CreateAsync(t.Db, Admin, package.Id, "2.0", "upload")).Value!;
+        await PackageVersions.AddInstallerAsync(t.Db, Admin, null!, second.Id, new InstallerForm(InstallerArchitecture.Neutral, PackageKind.Winget, WingetId: "Contoso.Editor", WingetVersion: "2.0"), null, null);
+        await PackageVersions.SetStatusAsync(t.Db, Admin, second.Id, VersionStatus.Approved);
+
+        // retiring the approved one does not bring the retired 1.0 back as new
+        await PackageVersions.SetStatusAsync(t.Db, Admin, second.Id, VersionStatus.Retired);
+        Assert.All(await t.Db.PackageVersions.AsNoTracking().ToListAsync(), x => Assert.Equal(VersionStatus.Retired, x.Status));
+
+        // a version that was distributed takes no other installer
+        Assert.False((await PackageVersions.AddInstallerAsync(t.Db, Admin, null!, second.Id, new InstallerForm(InstallerArchitecture.Arm64, PackageKind.Script, InstallScript: "evil"), null, null)).Ok);
     }
 
     [DbFact]

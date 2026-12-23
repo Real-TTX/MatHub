@@ -24,7 +24,8 @@ The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLO
 
 - **Build:** `dotnet build MatHub.slnx` (SDK 10, `global.json`). Expected: 0 warnings, 0 errors. The agent (`net10.0-windows`) builds on Linux too (`EnableWindowsTargeting`).
 - **Tests:** `dotnet test`. Database tests run when `MATHUB_TEST_DB` is set (an administrator connection string, e.g.
-  `Host=localhost;Port=4912;Username=mathub;Password=mathub;Database=postgres` while the local stack runs); each test makes and drops a database of its own.
+  `Host=localhost;Port=4912;Username=mathub;Password=mathub;Database=postgres` while the local stack runs); each test makes and drops a database of its own
+  (made one at a time, two test classes in parallel, long timeouts: a PostgreSQL in Docker under load times out otherwise).
   `TextCatalogTests` checks every key of the code and the scripts in both languages; `ScriptTests` the compiler; `BootTests` the answer file and the iPXE scripts;
   `AgentTests` the winget tables (the agent's `Winget.cs` and `ProcessRunner.cs` are compiled into the tests); `HubTests` enrollment, jobs, roles, the planner.
 - **Run / test the app: always rebuild the container** (`./scripts/redeploy.ps1`, `-Clean` for empty volumes). CSS, JS and cshtml are baked into the image.
@@ -38,7 +39,8 @@ The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLO
 - **Migrations:** `dotnet ef migrations add <Name> -p src/MatHub -o Data/Migrations` (local tool in `dotnet-tools.json`). Applied at start-up.
 - **MatPlatform:** `node ../MatDesign/tools/matplatform-copy.js src/MatHub` (never edit `MatPlatform/` here).
 - **Logo:** `node tools/logo.js` writes every SVG level (mark, word marks, favicon, maskable, mono, the sprite glyph); `tools/logo-png.js` renders the PNGs (Edge).
-- Write files with the editor tools, not with shell heredocs (apostrophes and backslashes get mangled).
+- Write files with the editor tools, not with shell heredocs (apostrophes and backslashes get mangled). A node script that patches a file: `s.replace(a, () => b)`
+  – with a string as the replacement, `$$`, `$'` and `$&` in C#/PowerShell text are read as patterns (it once doubled half of ScriptSteps.cs).
 
 ## Map
 
@@ -47,7 +49,7 @@ src/MatHub.Shared/AgentProtocol.cs   THE protocol of server and agent (DTOs, job
 src/MatHub
   Program.cs                 composition root: services, cookie auth (+ MatIdentity), rate limits (signin 10/min, enroll 60/min), static files, endpoints
   Infrastructure.cs          HealthCheck (--healthcheck), Database (migrate with retry, seed the built-in roles), SecurityHeaders (CSP), MaintenanceService (hourly), EmptyStringBinderProvider
-  Data/                      Entities.cs (User, UserSession, AccessRole(+Group), Client, ClientSoftware, ClientGroup(+Member), EnrollmentKey, Script, Package, PackageVersion, PackageInstaller, PackageAssignment, CatalogPackage,
+  Data/                      Entities.cs (User, UserSession, AccessRole(+Group), Client, ClientSoftware, ClientGroup(+Member), EnrollmentKey, Script, Package, PackageVersion, PackageInstaller, PackageAssignment, ClientPackage, CatalogPackage,
                              Job, JobRun, Secret, Sequence, KioskItem, BootImage, RolloutProfile, BootDevice, RolloutTask, Activity, SystemSetting), AppDbContext.cs, Migrations/
   Services/Access/           Permission (the keys: clients-view …), Actor (who acts: permissions + reach), AccessRules (Clients/Groups the actor reaches), RoleService (+ seed)
   Services/Clients/          ClientService, GroupService (rules: one or more conditions, all or any; members of dynamic groups are computed into ClientGroupMember), EnrollmentService (keys, enroll, hashes)
@@ -59,7 +61,9 @@ src/MatHub
                              the AgentJob of a version with its Alternatives per platform), PackageFiles (/data/packages/{package}/{installer}/, staging of the assistant),
                              InstallerAnalysis (MSI: Property table via OpenMcdf; EXE: setup marks, PE machine), WingetCatalog (the store: index of winget → CatalogPackage,
                              manifests, icons, add, prepare new versions), UpdateService (what waits, what is newer, who is behind; unmanaged updates only shown)
-  Services/Deployments/      Planner (+ PlannerService, every minute): makes the assignments true (install, uninstall, auto-update), waits for the next inventory
+  Services/Deployments/      Planner (+ PlannerService, every minute, one round at a time): makes the assignments true per package and client (a removal wins over
+                             an install), waits for the next inventory, never tries the same version again when a run worked but the detection does not find it
+                             (ClientPackage: what MatHub did last per client and package; also the "installed" of packages without detection)
   Services/Scripts/          ScriptBlocks (THE catalog of actions + the compilers of blocks and flows, the prelude: $MatHubVars, Invoke-MatHubDialog, Get-MatHubSecret;
                              BlocksToFlow), ScriptSteps (the PowerShell of each action and check; dialogs as UiDialog JSON), ScriptTemplates, ScriptService,
                              ScriptFiles (ScriptFileStore /data/scripts/{id}/, ScriptFileService: uploads, the files of a job, AllowedAsync), SecretService (DataProtection; ResolveAsync for a run), ScriptTester (a test from the editor on the person's computer, User.TestClientId;
@@ -77,11 +81,16 @@ src/MatHub
   wwwroot/js/                editors.js (code editor with toolbar/search/snippets, block editor, flow editor with zoom; the searchable palette, the field editor of dialogs),
                              scripttest.js (the test card of the editor), sequence.js (the steps of a sequence), kiosk.js (the preview of an offer), conditions.js (the rows of a group rule), live.js (refreshes running jobs), util.js, offline.js, pwa.js, zone.js, autosubmit.js
   wwwroot/css/               app.css (accent, shell), hub.css (the views of MatHub, prefix mh-)
-src/MatHub.Agent             Program (commands), Setup (install/enroll/uninstall, sc.exe), AgentWorker (the loop), AgentClient (HTTP), JobRunner (scripts, winget, MSI, EXE),
-                             Inventory (CIM through Windows PowerShell + registry + winget), Winget (locate as SYSTEM, read its tables), Updater (self-update, apply-update), AgentConfig (DPAPI, ACL),
+src/MatHub.Agent             Program (commands), Setup (install/enroll/uninstall, sc.exe, the entry in Installed apps, setup.log; Refresh at each start of the service), AgentWorker (the loop),
+                             AgentClient (HTTP), JobRunner (scripts, winget, MSI, EXE), Inventory (CIM through Windows PowerShell + registry + winget), Winget (locate as SYSTEM, read its tables),
+                             Updater (self-update, apply-update), AgentConfig (DPAPI, ACL), AgentInfo (names of AGENT-01, version and channel, folders, pipe names),
+                             AgentStatus (conditions, the four tray states, the snapshot, AgentStatusBoard), StatusPipe (the status channel `mathub-agent-status`), InstalledApp (the values of the entry),
                              UiBroker (the named pipe of the service: kiosk, dialogs; AgentSignal wakes the loop; UiPipe = the client, `ask`; PipeTrust checks the server process)
-  src/MatHub.Agent/Ui        WinForms in the session of the person: TrayApp (`tray`: symbol, dialog loop), KioskWindow (`kiosk`), DialogWindow (message, question, form/wizard),
-                             ProgressWindow, Theme (colours, Segoe UI Variable / Fluent Icons), UiText (de/en). `--snapshot <png|folder>` + `--auto` draw them without showing (tests, docs)
+  src/MatHub.Agent/MatDesktop  a COPY of MatDesktop's tokens (MatTokens.g.cs, MatColor.cs, MatPalette.cs + matdesktop.version): never edit, copy again
+  src/MatHub.Agent/Ui        WinForms in the session of the person: TrayApp (`tray`: the dot of the state, the menu of TrayMenuModel, Info, the service, Quit, the dialog loop), TrayIcons,
+                             AgentWindows (AgentWindow = the chrome of AGENT-05, InfoWindow, UninstallWindow), KioskWindow (`kiosk`), DialogWindow (message, question, form/wizard),
+                             ProgressWindow, Theme (colours from MatPalette, Segoe UI Variable / Fluent Icons), UiText (de/en). `--snapshot <png|folder>` + `--auto` draw them without
+                             showing (tests, docs): `tray` writes info.png, menu.png and tray-<state>.png too, `uninstall --snapshot file.png` the uninstall window
 netboot/mathub-embed.ipxe    the script built into MatHub's iPXE (Dockerfile stage netboot)
 tests/MatHub.Tests           unit + database tests
 tools/                       logo.js, logo-png.js
@@ -101,18 +110,34 @@ compared in constant time; a removed client gets 401, a switched-off one 403. Sc
 (`ScriptBlocks.Quote`, also the typographic quotes); `{{name}}` in a value becomes `[string]$MatHubVars['name']` (names are letters, digits, _), `./name` a file of the script (`Join-Path $MatHubFiles`, the folder the agent runs the script in: `MATHUB_FILES`), `%VAR%` is expanded on the computer – every expression is in parentheses (an argument of a command); only the
 block "PowerShell" and the check "PowerShell is true" are code by intent. A new action: an entry in `ScriptBlocks.Types`, its PowerShell in `ScriptSteps`, its
 texts (`Blocks.Type/Hint/Field/Option.*`); `ScriptTests` compiles every action. Secrets reach only the run whose script names them (`SecretsIn`), as
-environment variables; the agent masks their values. The kiosk pipe: every signed-in user may use it (it offers what the kiosk shows anyway); the service
-creates it first, clients check the server is the installed agent. A culture set inside an async method is gone when it returns: return it and set it in the caller. The files of a rollout task are served only while it runs,
+environment variables; the agent masks their values; a trial run (origin "trial") gets none. The kiosk pipe: local users only (NETWORK denied); the kiosk
+ops for every signed-in user (it offers what the kiosk shows anyway, the name logged is the caller's), `ask` (a dialog) only from SYSTEM or an administrator,
+a dialog is answered only by the user it was shown to (clients connect with Identification); the service creates it first, clients check the server is the
+installed agent. A role limited to groups cannot widen its reach: no changes to the kind or rules of a group, to keys of other groups, to scripts/sequences the
+kiosk offers beyond its reach (`KioskService.OfferedBeyondAsync`), no rollout of a MAC it does not reach. Re-enrollment by machine id while the agent still
+calls makes the client wait for an approval; a rollout takes over the client of its MAC. Forwarded headers only from `MAT_TRUSTED_PROXIES` (default: loopback
+and private networks). A culture set inside an async method is gone when it returns: return it and set it in the caller. The files of a rollout task are served only while it runs,
 behind its random token; its share password is in `mathub-setup.cmd` (say so: a read-only account).
 
 **Software**: a package is the software, its versions carry installers per platform; only an approved version is distributed (a version in test to the
-pilot group of the package); new versions of the catalog are prepared, never approved by MatHub itself (the user's decision); no path may install an unapproved
-version (no winget upgrade as a job or a step any more – the enum stays for old jobs). Versions are compared like winget (`WingetCatalog.CompareVersions`);
+pilot group of the package, and by a job of a person to the computers they choose: Jobs/New offers it as `package@version`, `JobVersionChoice`); new versions
+of the catalog are prepared, never approved by MatHub itself (the user's decision); no path may install a New or Retired version (`JobService.VersionForAsync`;
+an uninstall may take a Retired one) (no winget upgrade as a job or a step any more – the enum stays for old jobs). Versions are compared like winget (`WingetCatalog.CompareVersions`);
 "latest" (packages from before the versions) is no version: installed is enough (`PackageVersions.Comparable`).
 
 **Agent**: polling only (no open port on the client); jobs one after the other; scripts as files in the agent's own folder (deleted after the run); winget as
 SYSTEM from the folder of the App Installer, its tables read by header positions (any language); the version is the server's build (`agent.version` next to
 the exe in the image), the agent follows it up or down.
+
+**Agent and the desktop rules of MatDesign** (`docs/DESKTOP.md` there; DESK, TRAY, SETUP, AGENT): the tray and its windows stay WinForms (AGENT-05) and take their
+colours from the tokens: `src/MatHub.Agent/MatDesktop` is a copy (`node ../MatDesign/tools/matdesktop-copy.js src/MatHub.Agent --tokens-only`; a test fails when a
+file of it was edited), `Theme` reads `MatPalette.For("#b45309", dark: false)`: no literal colour in a window. Names (AGENT-01): service and Installed apps
+`MatHub Agent`, the tray's autostart value `MatHub Agent Tray` (an older `MatHub Agent` value is renamed when the service starts), the status channel
+`mathub-agent-status` (a snapshot, never the token: AGENT-03); the kiosk pipe keeps its old name `MatHubAgent`, so a tray of the version before an update still finds the
+new service. The tray menu is `TrayMenuModel` in the order of TRAY-01 (no Uninstall in it); the version reads `Version <version> · <channel>` (SETUP-07, `AgentInfo`).
+`install` and the service write the entry in Installed apps (SETUP-04); `uninstall` keeps the data folder unless `--delete-data` or the tick in its window; `--quiet`
+has no window. Keep `install --server … --key|--rollout …` unchanged: `install.ps1` and the answer file of a rollout call it. `AgentDesktopTests` holds names, menu,
+states, entry, snapshot and the copy.
 
 **UI (MatDesign rules)**: CRUD = list page (toolbar above, table, pager under it, actions left below) + separate edit page (Save, Back, space, Delete); an entity
 with several areas has **tabs** (client, script, package); fields a kind does not need are hidden (`show-if`: package kind, profile kind, group kind, the

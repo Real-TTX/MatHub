@@ -46,6 +46,7 @@ public static class AgentEndpoints
             client.LastUser = Trim(request.LastUser, 200) ?? client.LastUser;
             client.BootDate = request.BootTime?.ToUniversalTime() ?? client.BootDate;
             var settings = await SettingsStore.LoadAsync(db, ct);
+            ClientService.PollSeconds = settings.AgentPollSeconds;
             await db.SaveChangesAsync(ct);
 
             if (client.Status == ClientStatus.Pending)
@@ -54,12 +55,12 @@ public static class AgentEndpoints
             }
 
             var inventoryDue = client.InventoryRequested || client.LastInventoryDate is null || client.LastInventoryDate < now.AddHours(-settings.InventoryHours);
-            var jobs = await JobService.TakeAsync(db, client.Id, 5, ct, protection);
+            var jobs = await JobService.TakeAsync(db, client.Id, 1, ct, protection);
             return Results.Ok(new PollResponse
             {
                 Status = "active",
                 // somebody tests a script on this computer: it asks every few seconds for a while
-                PollSeconds = await db.Jobs.AnyAsync(j => j.Origin == "test" && j.CreateDate > now.AddMinutes(-15) && j.Runs.Any(r => r.ClientId == client.Id), ct)
+                PollSeconds = await db.Jobs.AnyAsync(j => (j.Origin == "test" || j.Origin == "trial") && j.CreateDate > now.AddMinutes(-15) && j.Runs.Any(r => r.ClientId == client.Id), ct)
                     ? Math.Min(5, settings.AgentPollSeconds)
                     : settings.AgentPollSeconds,
                 InventoryDue = inventoryDue,

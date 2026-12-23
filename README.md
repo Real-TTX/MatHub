@@ -24,7 +24,7 @@ and install new computers over the network. A small agent on every computer, one
 | **Groups** | By hand, or by rules over the inventory (name, operating system, domain, manufacturer, model, address, tag; all of them or one of them must match) that MatHub keeps up to date; groups are the targets of jobs and assignments and the reach of roles |
 | **Enrollment** | Keys for the agent (valid until, how often, the group of the new clients, approval) and one line for an elevated PowerShell that downloads, checks and installs the agent as a Windows service |
 | **Packages** | A package is the software, it has **versions**, and each version has **installers per platform** (x64, x86, ARM64 or one for all): MSI and EXE kept in MatHub, scripts, or winget with a pinned version. The agent takes the installer of its platform. MatHub sees by the inventory whether – and in which version – a client has it |
-| **Approval** | A version is New, in Test (only the **pilot group** of the package gets it), Approved (every assignment gets it; the one before is retired) or Retired. Nothing that was not approved is distributed |
+| **Approval** | A version is New, in Test (the **pilot group** of the package gets it by itself, and a job tries it on the computers you choose), Approved (every assignment gets it; the one before is retired) or Retired. Nothing that was not approved is distributed |
 | **Own packages** | An assistant: upload an MSI or EXE and MatHub reads it – product, version, publisher, product code, platform, the setup it was made with (Inno, NSIS, WiX Burn, InstallShield …) and its silent switches. A new version is uploaded the same way |
 | **Store** | The catalog of winget (about 16,000 programs) in MatHub, loaded every day: search, details, icon; "add" makes a package with an installer for every platform, downloaded and checked by its SHA-256 – so the clients install exactly this version from MatHub, also offline |
 | **Assignments** | "The laptops have Firefox": every minute MatHub brings the approved version (the pilot group the one in test) where the package is missing or older, and removes it where an assignment says so |
@@ -92,9 +92,15 @@ to `%ProgramFiles%\MatHub Agent` and runs as the service **MatHub Agent** (Local
 - It calls the server every 30 seconds (`/api/agent/v1/poll`), sends its inventory every 6 hours and after every change, runs its jobs one after the other and
   reports each one. There is no open port on the client.
 - It updates itself to the version its server offers (the image builds both), checks the download and puts the old one back when the new one does not start.
-- `mathub-agent uninstall` removes it; `mathub-agent inventory` shows what it would send.
-- **The kiosk**: the install puts **MatHub Kiosk** into the start menu and starts `mathub-agent tray` at every sign-in (a symbol beside the clock). The tray
-  opens the kiosk and shows the dialogs of scripts; both talk to the service through a local named pipe, so the person's process never sees the secret of
+- It is listed in **Installed apps** as **MatHub Agent** (publisher, version, icon); removing it there opens its uninstall window (it asks for administrator
+  rights): what goes, **Also delete my data** (off: the settings in `%ProgramData%\MatHub Agent` stay) and **Uninstall**. Without a window:
+  `mathub-agent uninstall --quiet [--delete-data]`. `mathub-agent install --quiet --url <server> --code <key>` is the same as `--server` / `--key`; exit code 0 when
+  it worked, else the message on the error output and in `setup.log` of the data folder. `mathub-agent inventory` shows what it would send.
+- **The tray and the kiosk**: the install puts **MatHub Kiosk** into the start menu and starts `mathub-agent tray` at every sign-in (the autostart value
+  **MatHub Agent Tray**, a symbol beside the clock). Its dot and its tooltip say the state (green running, amber waiting for an approval or for the server, red
+  stopped, grey not set up), which it reads from the status channel `mathub-agent-status` of the service (never a secret); a left click opens the kiosk, the menu
+  has the version, the state, **Open MatHub Kiosk**, **Info …**, the service (start, stop, restart, with administrator rights) and **Quit** (it ends the tray,
+  not the service). The tray shows the dialogs of scripts; the tray and the kiosk talk to the service through a local named pipe, so the person's process never sees the secret of
   the agent, and the service asks the server. A script shows a dialog with `mathub-agent ask` (the visual editors write that for you).
 - The secrets a script names reach it as environment variables of its own process (`MATHUB_SECRET_NAME`, in PowerShell `Get-MatHubSecret 'NAME'`), and
   every place of their values in the output becomes `***`.
@@ -112,6 +118,12 @@ The protocol is one source file for both sides: [`src/MatHub.Shared/AgentProtoco
 
 **Rollout → Setting up** shows what the network needs and whether the TFTP server listens. Use an account for the share that may only read it.
 
+- **Secure Boot**: MatHub's iPXE and wimboot are built from source (pinned releases) and not signed by Microsoft. Switch Secure Boot off for the installation,
+  or chain a signed iPXE shim that loads `autoexec.ipxe` from MatHub.
+- A task that booted and never finished stops serving its files (the passwords) after 12 hours.
+- **Back up `/data` with the database**: `/data/keys` decrypts the passwords of the profiles and the secrets. Without it MatHub refuses to install a computer
+  (no empty administrator password) – set the passwords again.
+
 ## Mattiverse
 
 MatHub speaks the platform contract of the Mat family (MatDesign `docs/PLATFORM.md`, contract 2, MatPlatform 2.4): `/api`, `/api/health`, `/api/state`,
@@ -123,6 +135,7 @@ MatHub speaks the platform contract of the Mat family (MatDesign `docs/PLATFORM.
 | `MATIDENTITY_*` | Sign-in through **MatIdentity**; the claim `role` names a role (`admin`, `technician`, `operator`, `viewer`), `entitlements` add permissions |
 | `MATSMTP_*` | Mail through **MatSMTP** |
 | `MAT_API_KEY`, `MAT_FRAME_ANCESTORS` | The key of the platform API, the origins that may show MatHub in a frame |
+| `MAT_TRUSTED_PROXIES` | The networks of the reverse proxies whose `X-Forwarded-*` headers count (comma separated); without it: the machine itself and the private networks |
 
 ## Development
 
