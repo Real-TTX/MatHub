@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main, dev]
   workflow_dispatch:
+    inputs:
+      windows:
+        description: 'Only test the agent on a real Windows (live actions, updates, restart) – builds no image'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,7 +21,74 @@ env:
   IMAGE_NAME: ghcr.io/${{ github.repository }}
 
 jobs:
+  # The agent on a Windows that is thrown away afterwards, with the server beside it: tests/windows/agent.mjs (by hand only: gh workflow run build.yml --ref <branch> -f windows=true)
+  windows-agent:
+    if: github.event_name == 'workflow_dispatch' && inputs.windows
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [live, updates]
+    env:
+      MATHUB_URL: http://localhost:4917
+      MATHUB_OUT: ${{ github.workspace }}\windows-out
+      MATHUB_AGENT_DIR: ${{ github.workspace }}\artifacts\server\agent
+      MATHUB_NEXT_AGENT: ${{ github.workspace }}\artifacts\next
+      PGPASSWORD: root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Publish the server and the agent
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet publish src/MatHub/MatHub.csproj -c Release -o artifacts/server
+          function Publish-Agent([string]$To, [string[]]$Version) {
+            dotnet publish src/MatHub.Agent/MatHub.Agent.csproj -c Release -r win-x64 -o $To @Version
+            (dotnet msbuild src/MatHub.Agent/MatHub.Agent.csproj -getProperty:InformationalVersion @Version | Out-String).Trim() | Set-Content -NoNewline "$To/agent.version"
+          }
+          Publish-Agent 'artifacts/server/agent' @('-p:Channel=nightly', '-p:BuildNumber=1')
+          if ('${{ matrix.part }}' -eq 'live') { Publish-Agent 'artifacts/next' @('-p:Channel=nightly', '-p:BuildNumber=2') }
+
+      - name: Start the database and the server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-Service 'postgresql*' | Set-Service -StartupType Manual -PassThru | Start-Service
+          & "$env:PGBIN\psql.exe" -U postgres -h localhost -c 'create database mathub'
+          New-Item -ItemType Directory -Force windows-out, data | Out-Null
+          $env:ASPNETCORE_URLS = $env:MATHUB_URL
+          $env:MAT_PUBLIC_URL = $env:MATHUB_URL
+          $env:DataDirectory = "$PWD\data"
+          $env:ConnectionStrings__Default = 'Host=localhost;Username=postgres;Password=root;Database=mathub'
+          Start-Process dotnet -ArgumentList 'MatHub.dll' -WorkingDirectory artifacts/server -RedirectStandardOutput windows-out/server.log -RedirectStandardError windows-out/server.err.log
+          foreach ($i in 1..60) { try { Invoke-WebRequest "$env:MATHUB_URL/Account/Login" -UseBasicParsing | Out-Null; 'up'; exit 0 } catch { Start-Sleep 1 } }
+          Get-Content windows-out/server.log, windows-out/server.err.log -Tail 60
+          exit 1
+
+      - name: Browser
+        run: |
+          cd tests/windows
+          npm install --no-audit --no-fund
+          npx playwright-core install chromium-headless-shell
+
+      - name: Test
+        run: node tests/windows/agent.mjs ${{ matrix.part }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-${{ matrix.part }}
+          path: windows-out
+          retention-days: 7
+
   build:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.windows) }}
     runs-on: ubuntu-latest
 
     # the tests of the business layer run against a real PostgreSQL (each test creates and drops a database of its own)
