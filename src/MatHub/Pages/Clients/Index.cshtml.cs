@@ -128,9 +128,11 @@ public sealed class IndexModel(AppDbContext db, InstanceService instance) : AppP
         };
         Pager = new PagerModel { Page = c.Page, PageSize = PageSize, Total = list.Matching, Url = Toolbar.UrlWithPage };
         await LoadViewsAsync(ct);
-        if (long.TryParse(Request.Query["sel"], NumberStyles.None, CultureInfo.InvariantCulture, out var selected) && Items.Any(i => i.Id == selected))
+        if (Items.Count > 0)
         {
-            Preview = await ClientPreview.LoadAsync(db, Me.Actor, instance, selected, ct);
+            // the first one of the list when none is chosen: the pane is never empty
+            var chosen = long.TryParse(Request.Query["sel"], NumberStyles.None, CultureInfo.InvariantCulture, out var selected) && Items.Any(i => i.Id == selected) ? selected : Items[0].Id;
+            Preview = await ClientPreview.LoadAsync(db, Me.Actor, instance, chosen, ct);
         }
 
         return Page();

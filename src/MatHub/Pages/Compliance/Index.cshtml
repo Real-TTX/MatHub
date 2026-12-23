@@ -38,7 +38,7 @@
                         <td data-label="@L["Rings.Groups"]" class="mat-hide-sm">@Model.GroupText(r.GroupIds)</td>
                         <td data-label="@L["Compliance.Reaction"]" class="mat-hide-md">@if (r.ScriptId is not null) { <span class="mat-tag">@L["Compliance.Repairs"]</span> } @if (r.Alert) { <span class="mat-tag">@L["Compliance.Alerts"]</span> } @if (r.ScriptId is null && !r.Alert) { <span class="mh-muted">–</span> }</td>
                         <td data-label="@L["Compliance.Failed"]" class="mat-num mat-table__keep-label">@if (row.Failed > 0) { <a class="mh-pill-link" href="/clients?rule=@r.Id"><span class="mat-pill mat-pill--@(r.Severity switch { RuleSeverity.Critical => "error", RuleSeverity.Warning => "warn", _ => "info" })">@row.Failed</span></a> } else { <span class="mh-muted">0</span> }</td>
-                        <td data-label="@L["Common.State"]" class="mat-hide-sm"><span class="mat-pill mat-pill--@(r.IsActive ? "ok" : "plain")">@L[r.IsActive ? "Kiosk.Active" : "Kiosk.Inactive"]</span></td>
+                        <td data-label="@L["Common.State"]" class="mat-hide-sm"><span class="mat-pill mat-pill--@(r.IsActive ? "ok" : "plain")">@L[r.IsActive ? "Common.Active" : "Common.Inactive"]</span></td>
                     </tr>
                 }
             </tbody>

@@ -160,9 +160,12 @@ builder.Services.AddRazorPages(options =>
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    o.AddPolicy("signin", http => RateLimitPartition.GetFixedWindowLimiter(
-        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // attempts count, not looks at the page: a company behind one address opens it more than ten times a minute
+    o.AddPolicy("signin", http => HttpMethods.IsGet(http.Request.Method)
+        ? RateLimitPartition.GetNoLimiter("look")
+        : RateLimitPartition.GetFixedWindowLimiter(
+            http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 
     // the enrollment of agents: a classroom behind one address enrolls at once, so more than a sign-in
     o.AddPolicy("enroll", http => RateLimitPartition.GetFixedWindowLimiter(
@@ -225,7 +228,11 @@ app.UseAuthorization();
 // The language switch (EN / DE): the cookie for the pages without an account, and the account of a signed-in person.
 app.MapPost("/language", async (HttpContext http, CurrentUser me, AppDbContext db, Microsoft.AspNetCore.Antiforgery.IAntiforgery anti) =>
 {
-    await anti.ValidateRequestAsync(http);
+    if (!await anti.IsRequestValidAsync(http))
+    {
+        return Results.BadRequest();
+    }
+
     var form = await http.Request.ReadFormAsync();
     var code = Languages.Normalize(form["language"].ToString());
     Languages.SetCookie(http.Response, code, http.Request.IsHttps);

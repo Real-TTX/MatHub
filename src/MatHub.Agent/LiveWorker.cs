@@ -24,6 +24,20 @@ public sealed class LiveWorker(AgentClient client, AgentSignal signal, UiBroker 
         ConvertTo-Json -InputObject $rows -Depth 3 -Compress
         """;
 
+    /// <summary>
+    /// A command of the console. It travels as text and is parsed on its own, so a wrong bracket is an error to read and not a broken frame; what goes to the other
+    /// streams (errors, warnings, Write-Host) stands between the output, where it happened, instead of the XML PowerShell writes for them.
+    /// </summary>
+    public static string ConsoleScript(string? command)
+        => $$"""
+            $ProgressPreference = 'SilentlyContinue'
+            [Console]::OutputEncoding = [Text.Encoding]::UTF8
+            $code = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(command ?? string.Empty))}}'))
+            try {
+                & ([scriptblock]::Create($code)) *>&1 | ForEach-Object { if ($_ -is [Management.Automation.ErrorRecord]) { '! ' + $_.ToString() } else { $_ } } | Out-String -Width 160
+            } catch { '! ' + $_.Exception.Message; exit 1 }
+            """;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -113,7 +127,7 @@ public sealed class LiveWorker(AgentClient client, AgentSignal signal, UiBroker 
                 var events = await PowerShell.RunAsync(Events, TimeSpan.FromSeconds(60), ct);
                 return new LiveAnswer(events.ExitCode == 0, events.Output.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith('[')) ?? "[]");
             case LiveKinds.Console:
-                var result = await PowerShell.RunAsync("$ProgressPreference = 'SilentlyContinue'\n[Console]::OutputEncoding = [Text.Encoding]::UTF8\n& {\n" + argument + "\n} | Out-String -Width 160", TimeSpan.FromSeconds(60), ct);
+                var result = await PowerShell.RunAsync(ConsoleScript(argument), TimeSpan.FromSeconds(60), ct);
                 var output = result.Output.TrimEnd();
                 return new LiveAnswer(result.ExitCode == 0 && !result.TimedOut, output.Length > 60000 ? output[^60000..] : output);
             case LiveKinds.Message:

@@ -46,7 +46,11 @@ public static class LiveService
     public static void MapLive(this WebApplication app)
         => app.MapPost("/live/clients/{id:long}/{kind}", async (long id, string kind, HttpContext http, AppDbContext db, CurrentUser me, IAntiforgery anti, CancellationToken ct) =>
         {
-            await anti.ValidateRequestAsync(http);
+            if (!await anti.IsRequestValidAsync(http))
+            {
+                return Results.BadRequest();
+            }
+
             var form = await http.Request.ReadFormAsync(ct);
             var outcome = await AskAsync(db, me.Actor, id, kind, form["argument"], ct);
             return outcome.NotAllowed ? Results.NotFound()

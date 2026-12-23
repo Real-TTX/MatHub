@@ -54,7 +54,7 @@
             <section class="mat-card" aria-labelledby="fleet-title">
                 <div class="mat-card__head"><h2 class="mat-card__title" id="fleet-title">@Ui.Icon("shield")@L["Dashboard.Fleet"]</h2><a class="mat-btn mat-btn--ghost mat-btn--sm mh-head-end" href="/compliance"><span>@L["Compliance.Title"]</span>@Ui.Icon("chevron-right")</a></div>
                 <div class="mat-card__body">
-                    <figure class="mat-chart" data-chart="ring">
+                    <figure class="mat-chart mh-chart-state" data-chart="ring">
                         <figcaption class="mat-chart__title mat-sr-only">@L["Dashboard.Fleet"]</figcaption>
                         <table class="mat-table mat-chart__data">
                             <thead><tr><th scope="col">@L["Common.State"]</th><th scope="col" class="mat-num">@L["Clients.Title"]</th></tr></thead>
@@ -79,7 +79,7 @@
                     }
                     else
                     {
-                        <figure class="mat-chart" data-chart="line">
+                        <figure class="mat-chart mh-chart-trend" data-chart="line">
                             <figcaption class="mat-chart__title mat-sr-only">@L["Dashboard.Trend"]</figcaption>
                             <table class="mat-table mat-chart__data">
                                 <thead><tr><th scope="col">@L["Activity.Col.Date"]</th><th scope="col" class="mat-num">@L["Dashboard.Trend.NotOk"]</th><th scope="col" class="mat-num">@L["Dashboard.Trend.Security"]</th><th scope="col" class="mat-num">@L["Dashboard.Trend.Failed"]</th></tr></thead>

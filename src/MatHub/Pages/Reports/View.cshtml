@@ -28,7 +28,7 @@
             <tbody>
                 @foreach (var row in Model.Rows)
                 {
-                    <tr>@for (var i = 0; i < row.Count; i++) { <td data-label="@t.Heads[i]" class="@(Model.Numeric(i) ? "mat-num" : i == 0 ? "mat-table__primary" : null)">@ReportService.Show(row[i], Model.Zone)</td> }</tr>
+                    <tr>@for (var i = 0; i < row.Count; i++) { <td data-label="@t.Heads[i]" class="@(Model.Numeric(i) ? "mat-num" : (i == 0 ? "mat-table__primary" : null) + (ReportService.Show(row[i], Model.Zone).Length <= 28 ? " mh-nowrap" : null))">@ReportService.Show(row[i], Model.Zone)</td> }</tr>
                 }
             </tbody>
         </mh-table>

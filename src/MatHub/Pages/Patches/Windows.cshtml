@@ -24,7 +24,7 @@
                         <td data-label="@L["Common.Name"]" class="mat-table__primary"><a href="/patches/windows/edit?id=@w.Id">@w.Name</a></td>
                         <td data-label="@L["Windows.When"]">@Model.DayText(w.Days)<span class="mh-subline mat-mono">@Model.TimeText(w) · @w.TimeZone</span></td>
                         <td data-label="@L["Rings.Groups"]" class="mat-hide-sm">@Model.GroupText(w.GroupIds)</td>
-                        <td data-label="@L["Common.State"]"><span class="mat-pill mat-pill--@(!w.IsActive ? "plain" : Model.Open(w) ? "ok" : "info")">@L[!w.IsActive ? "Kiosk.Inactive" : Model.Open(w) ? "Windows.OpenNow" : "Windows.Closed"]</span></td>
+                        <td data-label="@L["Common.State"]"><span class="mat-pill mat-pill--@(!w.IsActive ? "plain" : Model.Open(w) ? "ok" : "info")">@L[!w.IsActive ? "Common.Inactive" : Model.Open(w) ? "Windows.OpenNow" : "Windows.Closed"]</span></td>
                     </tr>
                 }
             </tbody>

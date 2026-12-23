@@ -449,8 +449,19 @@ html.mh-code-full { overflow: hidden; }
 .mh-console__command { color: var(--mat-accent-text); font-weight: 600; }
 .mh-event { max-width: 70ch; white-space: pre-line; overflow-wrap: anywhere; font-size: var(--mat-fs-sm); }
 .mh-loading { display: flex; align-items: center; gap: var(--mat-space-2); color: var(--mat-text-muted); padding: var(--mat-space-5) 0; }
+.mh-live { display: grid; gap: var(--mat-space-3); }
 .mh-live [aria-busy="true"] { opacity: 0.7; }
 .mh-qr { background: #fff; width: max-content; padding: var(--mat-space-2); border-radius: var(--mat-radius); }
 .mh-qr img { display: block; }
 .mh-codes { columns: 2; max-width: 24rem; line-height: 1.9; }
 @media (max-width: 599px) { .mh-seg-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .mh-client-head__end { margin-left: 0; } }
+
+/* a state has the colour of the state, not that of its place in the row */
+.mh-chart-state [data-series="1"] { --mat-chart-ink: var(--mat-success); }
+.mh-chart-state [data-series="2"] { --mat-chart-ink: var(--mat-warning); }
+.mh-chart-state [data-series="3"] { --mat-chart-ink: var(--mat-danger); }
+.mh-chart-trend [data-series="1"] { --mat-chart-ink: var(--mat-warning); }
+.mh-chart-trend [data-series="2"] { --mat-chart-ink: var(--mat-danger); }
+.mh-chart-trend { --mat-chart-height: 270px; }
+.mat-split { --mat-split-pane: 35%; }
+a.mat-card.mh-stat { display: flex; }

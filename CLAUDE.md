@@ -9,16 +9,17 @@ MatHub installs, updates and removes **software** (winget, MSI, EXE, scripts; **
 runs **scripts** (code editor, **block editor**, **flow editor**: the visual ones share one catalog of actions and compile to PowerShell on the server; dialogs
 and wizards for the person at the computer, **secrets** for passwords), chains them in **sequences** (one job, step by step, across restarts), offers them in the
 **kiosk** of the agent (people start them themselves), installs computers over the
-**network** (TFTP + iPXE built in, Windows PE through wimboot with an answer file MatHub writes, Linux, own iPXE scripts) and has **roles** with permissions for
-all clients or for groups. Part of the Mat family on **MatPlatform 2.4** (MatDesign `docs/PLATFORM.md`): consumes `identity.oidc` (MatIdentity) and `mail.smtp`
+**network** (TFTP + iPXE built in, Windows PE through wimboot with an answer file MatHub writes, Linux, own iPXE scripts), keeps **Windows updates** (rings, approvals,
+maintenance windows) and **compliance** (rules, findings, repair, alerts), counts **licences**, writes **reports**, looks at a computer **live** and has **roles** with permissions for
+all clients or for groups. Part of the Mat family on **MatPlatform 2.6** (MatDesign `docs/PLATFORM.md`): consumes `identity.oidc` (MatIdentity) and `mail.smtp`
 (MatSMTP), both optional; contributes the launcher MatHub and two admin widgets; declares the roles `admin`, `technician`, `operator`, `viewer` and its
 permissions, so MatIdentity can give them.
 
-Stack: ASP.NET Core on **.NET 10**, C#, **Razor Pages**, EF Core + **PostgreSQL**, the **MatUi** toolkit of MatDesign (`wwwroot/matui`, release 0.13.0, copied:
+Stack: ASP.NET Core on **.NET 10**, C#, **Razor Pages**, EF Core + **PostgreSQL**, the **MatUi** toolkit of MatDesign (`wwwroot/matui`, release 0.20, copied:
 never edit by hand), plain JavaScript without a build step. The agent: .NET 10 Worker Service for Windows, one self-contained file. Docker-first. Web port
 **4910** (pgAdmin 4911, local Postgres 4912), TFTP 4969/udp in the container (69 outside). UI languages: English and German (`Resources/Texts/*.json`).
 Accent: amber `#b45309` (white text 5.0:1) – not yet in MatDesign's registry (`AppRegistry.cs`, `matui.apps.css`): add it there.
-The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLOR-12).
+The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLOR-12), the density `compact` (`data-density` in `_Layout`); the menu folds to icons.
 
 ## Build / run / test
 
@@ -27,12 +28,14 @@ The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLO
   `Host=localhost;Port=4912;Username=mathub;Password=mathub;Database=postgres` while the local stack runs); each test makes and drops a database of its own
   (made one at a time, two test classes in parallel, long timeouts: a PostgreSQL in Docker under load times out otherwise).
   `TextCatalogTests` checks every key of the code and the scripts in both languages; `ScriptTests` the compiler; `BootTests` the answer file and the iPXE scripts;
-  `AgentTests` the winget tables (the agent's `Winget.cs` and `ProcessRunner.cs` are compiled into the tests); `HubTests` enrollment, jobs, roles, the planner.
+  `AgentTests` the winget tables (the agent's `Winget.cs` and `ProcessRunner.cs` are compiled into the tests); `HubTests` enrollment, jobs, roles, the planner;
+  `EnterpriseTests` compliance, windows, rings, the second factor (RFC 6238), reports, licences, and that each is closed without its permission.
 - **Run / test the app: always rebuild the container** (`./scripts/redeploy.ps1`, `-Clean` for empty volumes). CSS, JS and cshtml are baked into the image.
 - **Test account (always):** `admin@example.com` / `Start12345` – the first account of a fresh stack (it becomes the administrator).
 - **The agent's windows** can be tested as a normal user too: `mathub-agent run` and `mathub-agent tray --auto --snapshot <folder>` with the same
   `MATHUB_AGENT_DATA` (it names the pipe), `kiosk --snapshot file.png`; `MATHUB_AGENT_LANGUAGE=de|en`, `MATHUB_AGENT_COMPUTER` (the name in the pictures).
-  Never run a script with a restart, a rename or a domain join on the developer's computer.
+  Never run a script with a restart, a rename or a domain join on the developer's computer, and **switch every ring off before a real agent enrolls there**
+  (a ring installs updates and restarts).
 - **Real tests are end to end** in a browser (Playwright's own headless shell via `__launchTarget()`) – and with the real agent: `MATHUB_AGENT_DATA=<folder>`
   lets a normal user run `mathub-agent enroll --server http://localhost:4910 --key …` and `mathub-agent run` without installing the service. Never put the
   inventory of a real computer into the docs: the screenshots use generic clients sent through the agent API.
@@ -50,10 +53,17 @@ src/MatHub
   Program.cs                 composition root: services, cookie auth (+ MatIdentity), rate limits (signin 10/min, enroll 60/min), static files, endpoints
   Infrastructure.cs          HealthCheck (--healthcheck), Database (migrate with retry, seed the built-in roles), SecurityHeaders (CSP), MaintenanceService (hourly), EmptyStringBinderProvider
   Data/                      Entities.cs (User, UserSession, AccessRole(+Group), Client, ClientSoftware, ClientGroup(+Member), EnrollmentKey, Script, Package, PackageVersion, PackageInstaller, PackageAssignment, ClientPackage, CatalogPackage,
-                             Job, JobRun, Secret, Sequence, KioskItem, BootImage, RolloutProfile, BootDevice, RolloutTask, Activity, SystemSetting), AppDbContext.cs, Migrations/
+                             Job, JobRun, Patch, ClientPatch, PatchRing, MaintenanceWindow, ComplianceRule, Finding, License, Report, SavedView, DailyFigure, Secret, Sequence, KioskItem, BootImage, RolloutProfile, BootDevice, RolloutTask, Activity, SystemSetting), AppDbContext.cs, Migrations/
   Services/Access/           Permission (the keys: clients-view …), Actor (who acts: permissions + reach), AccessRules (Clients/Groups the actor reaches), RoleService (+ seed)
   Services/Clients/          ClientService, GroupService (rules: one or more conditions, all or any; members of dynamic groups are computed into ClientGroupMember), EnrollmentService (keys, enroll, hashes)
-  Services/Agent/            AgentEndpoints (/api/agent/v1/*, /agent/mathub-agent.exe, /agent/install.ps1), AgentFiles (the agent of the image, its SHA, the install script), InventoryService
+  Services/Clients/          also ClientColumns (the columns of the list), ClientPreview (the pane beside it, the address of the remote access), SavedViews
+  Services/Security/         PatchService (what agents report → Patch/ClientPatch, decisions, rings: the first that matches; PlanAsync makes the jobs), MaintenanceWindows (hold back the origins planner,
+                             patch and compliance only; never the work of a person, never a computer enrolled today), ComplianceService (Check = one rule against ComplianceFacts: true, false, null =
+                             unknown and never a finding; EvaluateAsync, RepairAsync: at most once a day), ManagementService (the round of the planner over all of it, alerts, DailyFigure)
+  Services/Licenses/         LicenseService (counts computers, not programs; the key with DataProtection, a look at it is logged)
+  Services/Reports/          ReportService (columns per kind, conditions, schedules at 06:00), TableFile (XLSX and CSV by hand; a cell never becomes a formula)
+  Services/Auth/             TwoFactorService (TOTP, recovery codes as hashes, a code is good once), TwoFactorGate (the installation asks everybody for it)
+  Services/Agent/            LiveService (POST /live/clients/{id}/{kind}, permission clients-remote) over AgentLine (the open /wait of an agent, in memory: one instance of MatHub); AgentEndpoints (/api/agent/v1/*, /agent/mathub-agent.exe, /agent/install.ps1), AgentFiles (the agent of the image, its SHA, the install script), InventoryService
   Services/Jobs/             JobService (jobs: a copy of what runs in Payload, of a sequence in Steps; runs, what the agent takes – with the secrets its script names –
                              and reports, lost runs, the state for the kiosk), SequenceService (sequences: steps, the copy a job gets)
   Services/Kiosk/            KioskService (offers for all clients or groups; the live offer for an agent; a start = a job for that client, origin "kiosk")
@@ -72,17 +82,18 @@ src/MatHub
   Services/Rollout/          RolloutService (images, profiles, tasks, devices), BootService (iPXE scripts, winpeshl.ini, mathub-setup.cmd, autounattend.xml), BootEndpoints (/boot/*),
                              TftpServer (+ TftpServerInfo), NetbootFiles (bundled loaders in /app/netboot, own ones and images in /data/netboot)
   Services/                  ActivityLog, SearchService (/live/search), InstanceService (numbers, settings, housekeeping), MenuService, JobUi, Ui, ListModels, Dates …
-  MatPlatform/               copy of the shared package (MatDesign, 2.4.0). Never edit here.
+  MatPlatform/               copy of the shared package (MatDesign, 2.6). Never edit here.
   Platform/                  MatHubPlatform (definition, state, settings, actions, health), MatHubIdentityUsers
   Controls/                  ONE code base per control: <mh-field>, <mh-buttons>, <mh-table>, <mh-tabs>/<mh-tab>, <mh-stats>/<mh-stat> (a row of numbers)
-  Pages/                     Index (landing; _Dashboard = the overview), Clients/ (list + tabs General, Inventory, Software, Jobs, Activity), Groups/, Enrollment/, Packages/ (Index, New = the assistant, Edit = General, Versions, Assignments), Store/ (Index, Item),
-                             Updates/, Scripts/ (Edit = General + templates, Code = the editor of its kind, Files), Secrets/, Sequences/ (+ _Step), Kiosk/, Jobs/ (Index, New = now or later, Detail, Run), Groups/_Condition (a row of a rule), Rollout/ (Index = tasks, TaskEdit, Devices,
+  Pages/                     Index (landing; _Dashboard = the overview), Clients/ (list with preview, views and columns; tabs General, Security, Patches, Inventory, Software, Jobs, Live, Activity), Groups/, Enrollment/, Packages/ (Index, New = the assistant, Edit = General, Versions, Assignments), Store/ (Index, Item),
+                             Updates/, Patches/ (updates, rings, windows), Compliance/, Licenses/, Reports/ (Index, View, Edit), Account/TwoFactor, Scripts/ (Edit = General + templates, Code = the editor of its kind, Files), Secrets/, Sequences/ (+ _Step), Kiosk/, Jobs/ (Index, New = now or later, Detail, Run), Groups/_Condition (a row of a rule), Rollout/ (Index = tasks, TaskEdit, Devices,
                              Profiles/ProfileEdit, Images/ImageEdit, Setup), Admin/ (Users, Roles, Connections, Activity, System), Account/, Search, About
   wwwroot/js/                editors.js (code editor with toolbar/search/snippets, block editor, flow editor with zoom; the searchable palette, the field editor of dialogs),
-                             scripttest.js (the test card of the editor), sequence.js (the steps of a sequence), kiosk.js (the preview of an offer), conditions.js (the rows of a group rule), live.js (refreshes running jobs), util.js, offline.js, pwa.js, zone.js, autosubmit.js
+                             scripttest.js (the test card of the editor), sequence.js (the steps of a sequence), kiosk.js (the preview of an offer), conditions.js (the rows of a group rule and of a report), client-live.js (the live tab), live.js (refreshes running jobs), util.js, offline.js, pwa.js, zone.js, autosubmit.js
   wwwroot/css/               app.css (accent, shell), hub.css (the views of MatHub, prefix mh-)
 src/MatHub.Agent             Program (commands), Setup (install/enroll/uninstall, sc.exe, the entry in Installed apps, setup.log; Refresh at each start of the service), AgentWorker (the loop),
-                             AgentClient (HTTP), JobRunner (scripts, winget, MSI, EXE), Inventory (CIM through Windows PowerShell + registry + winget), Winget (locate as SYSTEM, read its tables),
+                             AgentClient (HTTP), JobRunner (scripts, winget, MSI, EXE), Inventory (CIM through Windows PowerShell + registry + winget), Protection (antivirus, firewall, BitLocker, TPM, administrators), WindowsUpdate (scan, install, the policy, the
+                             restart that asks), LiveWorker (the open /wait: processes, services, events, console, message; beside the jobs), Winget (locate as SYSTEM, read its tables),
                              Updater (self-update, apply-update), AgentConfig (DPAPI, ACL), AgentInfo (names of AGENT-01, version and channel, folders, pipe names),
                              AgentStatus (conditions, the four tray states, the snapshot, AgentStatusBoard), StatusPipe (the status channel `mathub-agent-status`), InstalledApp (the values of the entry),
                              UiBroker (the named pipe of the service: kiosk, dialogs; AgentSignal wakes the loop; UiPipe = the client, `ask`; PipeTrust checks the server process)
@@ -125,7 +136,7 @@ of the catalog are prepared, never approved by MatHub itself (the user's decisio
 an uninstall may take a Retired one) (no winget upgrade as a job or a step any more – the enum stays for old jobs). Versions are compared like winget (`WingetCatalog.CompareVersions`);
 "latest" (packages from before the versions) is no version: installed is enough (`PackageVersions.Comparable`).
 
-**Agent**: polling only (no open port on the client); jobs one after the other; scripts as files in the agent's own folder (deleted after the run); winget as
+**Agent**: polling plus one request held open (no open port on the client); jobs one after the other; scripts as files in the agent's own folder (deleted after the run); winget as
 SYSTEM from the folder of the App Installer, its tables read by header positions (any language); the version is the server's build (`agent.version` next to
 the exe in the image), the agent follows it up or down.
 

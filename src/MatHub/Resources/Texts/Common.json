@@ -1,6 +1,7 @@
 {
   "Common.Actions": { "en": "Actions", "de": "Aktionen" },
   "Common.Active": { "en": "Active", "de": "Aktiv" },
+  "Common.Inactive": { "en": "Switched off", "de": "Ausgeschaltet" },
   "Common.Back": { "en": "Back", "de": "Zurück" },
   "Common.Cancel": { "en": "Cancel", "de": "Abbrechen" },
   "Common.CheckForm": { "en": "Please check the form.", "de": "Bitte das Formular prüfen." },

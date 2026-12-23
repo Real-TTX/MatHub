@@ -13,7 +13,7 @@
   "Dashboard.Trend.Security": { "en": "Missing security updates", "de": "Fehlende Sicherheitsupdates" },
   "Dashboard.Trend.Failed": { "en": "Failed jobs", "de": "Fehlgeschlagene Aufträge" },
 
-  "Clients.Asset": { "en": "Asset", "de": "Anlage" },
+  "Clients.Asset": { "en": "Assignment", "de": "Zuordnung" },
   "Clients.AssignedTo": { "en": "Assigned to", "de": "Zugewiesen an" },
   "Clients.BreaksRule": { "en": "Breaks the rule", "de": "Verletzt die Regel" },
   "Clients.MissesPatch": { "en": "Misses the update", "de": "Update fehlt" },
@@ -71,7 +71,7 @@
 
   "Inventory.Battery": { "en": "Battery", "de": "Akku" },
   "Inventory.Cycles": { "en": "{0} charge cycles", "de": "{0} Ladezyklen" },
-  "Inventory.PhysicalDisks": { "en": "Physical disks", "de": "Datenträger" },
+  "Inventory.PhysicalDisks": { "en": "Physical disks", "de": "Physische Datenträger" },
   "Inventory.Healthy": { "en": "Healthy", "de": "In Ordnung" },
   "Inventory.Unhealthy": { "en": "Failing", "de": "Defekt" },
 

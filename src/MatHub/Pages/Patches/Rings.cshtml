@@ -35,7 +35,7 @@
                         <td data-label="@L["Rings.Delay"]" class="mat-hide-sm mh-nowrap">@L[r.DelayDays == 1 ? "Rings.Days.One" : "Rings.Days", r.DelayDays]</td>
                         <td data-label="@L["Rings.Reboot"]" class="mat-hide-md">@L["Rings.Reboot." + r.Reboot]</td>
                         <td data-label="@L["Clients.Title"]" class="mat-num">@row.Clients@if (row.Open > 0) { <span class="mh-subline">@L["Rings.Open", row.Open]</span> }</td>
-                        <td data-label="@L["Common.State"]"><span class="mat-pill mat-pill--@(r.IsActive ? "ok" : "plain")">@L[r.IsActive ? "Kiosk.Active" : "Kiosk.Inactive"]</span></td>
+                        <td data-label="@L["Common.State"]"><span class="mat-pill mat-pill--@(r.IsActive ? "ok" : "plain")">@L[r.IsActive ? "Common.Active" : "Common.Inactive"]</span></td>
                     </tr>
                 }
             </tbody>

@@ -20,7 +20,11 @@ public static class ScriptEndpoints
     {
         app.MapPost("/live/scripts/compile", async (CompileRequest request, HttpContext http, CurrentUser me, IAntiforgery anti) =>
         {
-            await anti.ValidateRequestAsync(http);
+            if (!await anti.IsRequestValidAsync(http))
+            {
+                return Results.BadRequest();
+            }
+
             if (!me.Actor.Can(Permission.ScriptsView))
             {
                 return Results.NotFound();
@@ -34,7 +38,11 @@ public static class ScriptEndpoints
         // a test from the editor: what is in it runs on the chosen computer (remembered for the person), at once or as a trial run
         app.MapPost("/live/scripts/{id:long}/test", async (long id, TestRequest request, HttpContext http, CurrentUser me, IAntiforgery anti, AppDbContext db) =>
         {
-            await anti.ValidateRequestAsync(http);
+            if (!await anti.IsRequestValidAsync(http))
+            {
+                return Results.BadRequest();
+            }
+
             var outcome = await ScriptTester.StartAsync(db, me.Actor, id, new ScriptTest(request.ClientId, request.DryRun, request.Code, request.Model), http.RequestAborted);
             if (outcome.NotAllowed)
             {
@@ -47,7 +55,11 @@ public static class ScriptEndpoints
         // a file for the script, from the field of an action
         app.MapPost("/live/scripts/{id:long}/files", async (long id, HttpContext http, CurrentUser me, IAntiforgery anti, AppDbContext db, ScriptFileStore store) =>
         {
-            await anti.ValidateRequestAsync(http);
+            if (!await anti.IsRequestValidAsync(http))
+            {
+                return Results.BadRequest();
+            }
+
             var form = await http.Request.ReadFormAsync(http.RequestAborted);
             if (form.Files.Count == 0)
             {

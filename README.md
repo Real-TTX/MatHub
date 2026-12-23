@@ -4,7 +4,7 @@
 
 # MatHub
 
-**Client management – inventory, software and updates, scripts, rollout over the network.**
+**Client management – inventory, software, Windows updates, compliance, scripts, rollout over the network.**
 
 Know every Windows computer, keep its software where it belongs and up to date, run scripts written as code, put together from blocks or drawn as a flow,
 and install new computers over the network. A small agent on every computer, one container plus PostgreSQL.
@@ -19,9 +19,10 @@ and install new computers over the network. A small agent on every computer, one
 
 | Area | What you get |
 |---|---|
-| **Overview** | The numbers that matter, each a link to its list; clients waiting for an approval (approved right there), the latest jobs, online and offline, the operating systems, the updates on the most clients |
-| **Clients** | Every computer with its agent: online or not, operating system, hardware (BIOS, processor cores, graphics, Secure Boot), disks, network, uptime, the last user, the installed programs and the updates winget offers; tags, a description, run something on several at once |
-| **Groups** | By hand, or by rules over the inventory (name, operating system, domain, manufacturer, model, address, tag; all of them or one of them must match) that MatHub keeps up to date; groups are the targets of jobs and assignments and the reach of roles |
+| **Overview** | The numbers that matter, each a link to its list; the state of all clients and its last 30 days; clients waiting for an approval (approved right there), the latest jobs, online and offline, the operating systems, the updates on the most clients |
+| **Clients** | Every computer with its agent: online or not, operating system, hardware (BIOS, processor cores, graphics, Secure Boot), disks, network, uptime, the last user, the installed programs and the updates winget offers; tags, a description, run something on several at once. The list has a preview beside it, its own columns, saved views and an export to Excel; a client also carries its asset data (inventory number, person, location, cost centre, purchase, warranty) |
+| **Live** | What runs on a computer right now: processes, services, the events of a week, a PowerShell console, a message to the person – answered within a second over a line the agent holds open; every change and every command is in the activity log. A button for the remote access you use (its address is a setting) |
+| **Groups** | By hand, or by rules over the inventory (name, operating system, domain, manufacturer, model, address, tag, location, cost centre, installed program; all of them or one of them must match) that MatHub keeps up to date; groups are the targets of jobs and assignments and the reach of roles |
 | **Enrollment** | Keys for the agent (valid until, how often, the group of the new clients, approval) and one line for an elevated PowerShell that downloads, checks and installs the agent as a Windows service |
 | **Packages** | A package is the software, it has **versions**, and each version has **installers per platform** (x64, x86, ARM64 or one for all): MSI and EXE kept in MatHub, scripts, or winget with a pinned version. The agent takes the installer of its platform. MatHub sees by the inventory whether – and in which version – a client has it |
 | **Approval** | A version is New, in Test (the **pilot group** of the package gets it by itself, and a job tries it on the computers you choose), Approved (every assignment gets it; the one before is retired) or Retired. Nothing that was not approved is distributed |
@@ -31,18 +32,26 @@ and install new computers over the network. A small agent on every computer, one
 | **Updates** | What waits for a test or an approval, which newer versions the catalog has (MatHub prepares them by itself – never approves them), which clients still have an older version; what winget would update beyond the packages is only shown |
 | **Scripts** | PowerShell, cmd or bash in a code editor (highlighting, snippets, search, comment and duplicate lines, pairs that close themselves, full screen); steps one after the other in the block editor (each with an "only if" and "go on after an error"); a flow with branches on a canvas that zooms. Both visual editors share **one catalog of about 60 actions** and one compiler to PowerShell: programs (winget, MSI, uninstall by name), files (copy, unzip, shortcuts, rights), system (registry, services, scheduled tasks, time zone, rename), network and domain (**domain join and leave**, DNS, Wi-Fi, firewall, printers), users (local accounts and groups), Windows (updates, features, Store apps, BitLocker, Defender) and **dialogs**; values take variables (`{{serial}}`, the answers of a dialog) and those of Windows (`%ProgramData%`), and **files of the script** (`./settings.xml`: uploaded to MatHub, downloaded with every run, chosen with a button beside the field); templates to begin with; blocks become a flow with one click. **Test from the editor**: what is in it (saved or not) runs on your computer (MatHub remembers it) – as a **trial run** that changes nothing and only says what each action would do, or for real – with its output live under the editor |
 | **Dialogs and wizards** | A script asks the person at the computer: a message, yes or no, a form with fields (text, password, choice, check, number) on one or more pages – a wizard with Back and Next – a notice, "please wait". The answers fill variables, an "If" branches on them; the agent shows the dialogs in the session of the person and answers "nobody" when nobody is signed in |
+| **Windows updates** | What Windows Update finds on every client, in one list: approve, decline, install now. **Rings** install by themselves: which classes without an approval, after how many days, for which groups, and how the restart happens (never, ask with a deadline, at once). **Maintenance windows** hold back everything MatHub does by itself |
+| **Compliance** | Rules every client has to fulfil (antivirus and its signatures, firewall, BitLocker, Secure Boot, TPM, free space, missing security updates, Windows build, healthy disks, local administrators, SMB 1, forbidden and required programs …), with a severity, a script that repairs, and a message by mail or webhook. What an agent does not report is unknown, never a violation |
+| **Licences** | What was bought against what the inventory finds: used and free seats, expiry, cost, contract, the key encrypted and shown only to those who manage it |
+| **Reports** | Columns and conditions over clients, software, updates, violations and jobs: on the page, as Excel or CSV, by mail every day, week or month – everybody sees only the clients of their role |
 | **Secrets** | Passwords the scripts need (the account of a domain join, a Wi-Fi key): encrypted, never shown again, handed only to the agent of a run whose script names them, and hidden in its output |
 | **Sequences** | Scripts, packages, restarts, waits, updates and an inventory one after the other, as one job: MatHub hands the agent one step at a time, waits after a restart until the computer is back, and stops at an error unless a step may fail |
 | **Kiosk** | Offers the people at the computers start themselves (a script, a program, a sequence; for all clients or some groups, with a question before it starts): the window of the agent asks MatHub for them when it opens, so the list is always the current one, and shows each run until it is done |
 | **Jobs** | Now or at a time to come; every run on every client with its state, its exit code and everything it wrote; cancel what has not started, run the failed ones again |
 | **Rollout** | PXE with iPXE and a TFTP server built in: a task names a MAC address, a computer name and a profile, and at its next network boot the computer installs Windows unattended (Windows PE through wimboot, an answer file MatHub writes), enrolls its agent and joins its group; Linux and iPXE scripts of your own too |
 | **Permissions** | Roles with permissions per area, for all clients or only the members of some groups – checked in the business layer, not only on the page; MatIdentity can give roles and permissions |
+| **Sign-in** | E-mail and password with a lockout, **two-factor sign-in** with an authenticator app and recovery codes (an administrator can ask it of everybody), or MatIdentity |
 | **Administration** | People, roles, connections (MatIdentity, MatSMTP), activity, system settings |
 
 English and German, light and dark, a phone layout, and an installable app (PWA); without a network the pages you opened can still be read.
 
 | | |
 |---|---|
+| ![Compliance: the rules and how many clients break them](docs/images/compliance.png) | ![Windows updates: what is missing where, with the decision](docs/images/patches.png) |
+| ![The clients with a preview, views and columns](docs/images/clients.png) | ![The live tab: the processes of a client](docs/images/live.png) |
+| ![A report over all clients](docs/images/report.png) | ![Licences: bought against used](docs/images/licenses.png) |
 | ![The block editor with its live PowerShell](docs/images/script-blocks.png) | ![The flow editor: a branch, an error path, two ends](docs/images/script-flow.png) |
 | ![The versions of a package: one in test for the pilot group, one approved, installers for x64 and ARM64](docs/images/versions.png) | ![Updates: what waits for an approval, what is newer in the catalog, who is behind](docs/images/updates.png) |
 | ![The store: the catalog of winget in MatHub](docs/images/store.png) | ![A program of the store with its installers per platform](docs/images/store-item.png) |
@@ -90,7 +99,9 @@ to `%ProgramFiles%\MatHub Agent` and runs as the service **MatHub Agent** (Local
 `%ProgramData%\MatHub Agent` (the secret encrypted with DPAPI, the folder only for SYSTEM and the administrators).
 
 - It calls the server every 30 seconds (`/api/agent/v1/poll`), sends its inventory every 6 hours and after every change, runs its jobs one after the other and
-  reports each one. There is no open port on the client.
+  reports each one. There is no open port on the client. Beside it the agent holds a request open (`/wait`), so a job starts at once and the live tab gets its answer.
+- It looks for Windows updates every 12 hours (Windows Update Agent), installs what a ring or a person lets through, and asks for the restart in its tray. Where a ring
+  says so it sets the policy that keeps Windows from installing by itself, and takes it back when the ring ends.
 - It updates itself to the version its server offers (the image builds both), checks the download and puts the old one back when the new one does not start.
 - It is listed in **Installed apps** as **MatHub Agent** (publisher, version, icon); removing it there opens its uninstall window (it asks for administrator
   rights): what goes, **Also delete my data** (off: the settings in `%ProgramData%\MatHub Agent` stay) and **Uninstall**. Without a window:
@@ -126,7 +137,7 @@ The protocol is one source file for both sides: [`src/MatHub.Shared/AgentProtoco
 
 ## Mattiverse
 
-MatHub speaks the platform contract of the Mat family (MatDesign `docs/PLATFORM.md`, contract 2, MatPlatform 2.4): `/api`, `/api/health`, `/api/state`,
+MatHub speaks the platform contract of the Mat family (MatDesign `docs/PLATFORM.md`, contract 2, MatPlatform 2.6): `/api`, `/api/health`, `/api/state`,
 `/api/configure`, `/api/actions`, a launcher and two widgets for a shell. Everything is optional:
 
 | Variable | What it does |
