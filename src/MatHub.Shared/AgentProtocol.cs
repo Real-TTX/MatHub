@@ -10,6 +10,9 @@
 //   POST /api/agent/v1/kiosk/{id}/start       KioskStart         -> KioskStarted
 //   GET  /api/agent/v1/runs/{runId}           -> RunState              (a run the kiosk started)
 //   GET  /api/agent/v1/files/{id}             a file of a script that runs
+//   POST /api/agent/v1/patches                PatchReport        -> 204                   (what Windows Update offers and what was installed)
+//   GET  /api/agent/v1/wait?seconds=25        -> WaitResponse          (held open until there is work: jobs start at once, live requests are answered)
+//   POST /api/agent/v1/live/{id}              LiveAnswer         -> 204
 //   GET  /agent/mathub-agent.exe              the agent itself (anonymous); /agent/install.ps1 installs it
 namespace MatHub.Protocol;
 
@@ -74,6 +77,12 @@ public sealed record PollResponse
     /// <summary>Send an inventory now.</summary>
     public bool InventoryDue { get; init; }
 
+    /// <summary>Ask Windows Update what is missing and send a <see cref="PatchReport"/> now.</summary>
+    public bool PatchScanDue { get; init; }
+
+    /// <summary>MatHub installs the updates of Windows: Windows does not install them by itself (null: this server does not say).</summary>
+    public bool? ManageWindowsUpdate { get; init; }
+
     public IReadOnlyList<AgentJob> Jobs { get; init; } = [];
 
     /// <summary>The agent the server offers; another version than the running one is installed by the agent itself.</summary>
@@ -117,6 +126,18 @@ public static class JobKinds
 
     /// <summary>Restarts the computer after one minute.</summary>
     public const string Restart = "restart";
+
+    /// <summary>Installs the updates of Windows named in <see cref="AgentJob.Arguments"/> (update ids, comma separated) that are missing here.</summary>
+    public const string PatchInstall = "patch-install";
+
+    /// <summary>
+    /// Restarts after updates: asks the person at the computer first (exit code <see cref="RestartPostponed"/> when they put it off); at once when nobody is
+    /// signed in. <see cref="AgentJob.Arguments"/> = "force": no question, 15 minutes notice.
+    /// </summary>
+    public const string RestartAsk = "restart-ask";
+
+    /// <summary>The exit code of <see cref="RestartAsk"/> when the person put the restart off (the run counts as done).</summary>
+    public const int RestartPostponed = 1;
 }
 
 public sealed record AgentJob
@@ -275,7 +296,140 @@ public sealed record InventoryReport
 
     /// <summary>The installed packages winget knows by id (null: winget is not there or failed).</summary>
     public IReadOnlyList<WingetPackageInfo>? WingetInstalled { get; init; }
+
+    /// <summary>The state of the protection of the computer (null: an older agent, or it could not be read).</summary>
+    public SecurityInfo? Security { get; init; }
+
+    public IReadOnlyList<PhysicalDiskInfo>? PhysicalDisks { get; init; }
+
+    public BatteryInfo? Battery { get; init; }
 }
+
+/// <summary>How a computer is protected. Every value is optional: null = could not be read (a compliance rule then says "unknown", not "failed").</summary>
+public sealed record SecurityInfo
+{
+    /// <summary>The antivirus in charge ("Microsoft Defender Antivirus").</summary>
+    public string? Antivirus { get; init; }
+
+    public bool? AntivirusOn { get; init; }
+
+    public DateTime? SignatureDate { get; init; }
+
+    public DateTime? LastScanDate { get; init; }
+
+    public bool? FirewallDomain { get; init; }
+
+    public bool? FirewallPrivate { get; init; }
+
+    public bool? FirewallPublic { get; init; }
+
+    /// <summary>BitLocker protects the drive of Windows.</summary>
+    public bool? BitLocker { get; init; }
+
+    public string? TpmVersion { get; init; }
+
+    public bool? TpmReady { get; init; }
+
+    public bool? Uac { get; init; }
+
+    public bool? RemoteDesktop { get; init; }
+
+    public bool? SmbV1 { get; init; }
+
+    /// <summary>The members of the local group of the administrators.</summary>
+    public IReadOnlyList<string>? LocalAdmins { get; init; }
+
+    public bool? RebootPending { get; init; }
+}
+
+public sealed record PhysicalDiskInfo(string Name, string? Media, long SizeBytes, string? Health, string? Serial);
+
+public sealed record BatteryInfo(long DesignCapacity, long FullCapacity, int? Cycles);
+
+// ---- the updates of Windows ------------------------------------------------------------------------------------------------------
+
+public static class PatchClasses
+{
+    public const string Security = "security";
+    public const string Critical = "critical";
+    public const string Definition = "definition";
+    public const string Quality = "quality";
+    public const string Feature = "feature";
+    public const string Driver = "driver";
+
+    public static readonly IReadOnlyList<string> All = [Security, Critical, Definition, Quality, Feature, Driver];
+}
+
+/// <summary>What Windows Update says about this computer.</summary>
+public sealed record PatchReport
+{
+    /// <summary>False: the search failed (<see cref="Error"/>); the lists are empty then and change nothing.</summary>
+    public bool Succeeded { get; init; }
+
+    public string? Error { get; init; }
+
+    public IReadOnlyList<PatchInfo> Missing { get; init; } = [];
+
+    /// <summary>The latest installations (the history of Windows Update).</summary>
+    public IReadOnlyList<PatchHistory> History { get; init; } = [];
+
+    public bool RebootPending { get; init; }
+}
+
+public sealed record PatchInfo
+{
+    public string UpdateId { get; init; } = string.Empty;
+
+    public string Title { get; init; } = string.Empty;
+
+    /// <summary>KB5012345.</summary>
+    public string? Kb { get; init; }
+
+    /// <summary>critical, important, moderate, low (of Microsoft; null: none given).</summary>
+    public string? Severity { get; init; }
+
+    /// <summary>One of <see cref="PatchClasses"/>.</summary>
+    public string Class { get; init; } = PatchClasses.Quality;
+
+    public long SizeBytes { get; init; }
+
+    public DateTime? Released { get; init; }
+
+    public string? Url { get; init; }
+}
+
+public sealed record PatchHistory(string UpdateId, string Title, string? Kb, DateTime Date, bool Succeeded, string? Error);
+
+// ---- live: what somebody looks at or does on a computer right now ------------------------------------------------------------------
+
+public static class LiveKinds
+{
+    public const string Processes = "processes";
+    public const string KillProcess = "process-kill";
+    public const string Services = "services";
+    public const string StartService = "service-start";
+    public const string StopService = "service-stop";
+    public const string RestartService = "service-restart";
+    public const string Events = "events";
+    public const string Console = "console";
+    public const string Message = "message";
+
+    public static readonly IReadOnlyList<string> All = [Processes, KillProcess, Services, StartService, StopService, RestartService, Events, Console, Message];
+}
+
+public sealed record WaitResponse
+{
+    /// <summary>A job waits: poll now.</summary>
+    public bool Poll { get; init; }
+
+    public IReadOnlyList<LiveRequest> Live { get; init; } = [];
+}
+
+/// <param name="Argument">The id of a process, the name of a service, a command, the text of a message.</param>
+public sealed record LiveRequest(Guid Id, string Kind, string? Argument);
+
+/// <param name="Data">JSON (lists) or text (the console).</param>
+public sealed record LiveAnswer(bool Ok, string? Data);
 
 public sealed record DiskInfo(string Name, string? FileSystem, long TotalBytes, long FreeBytes);
 

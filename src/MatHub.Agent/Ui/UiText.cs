@@ -31,6 +31,9 @@ internal static class UiText
 
     private static readonly Dictionary<string, (string En, string De)> Texts = new(StringComparer.Ordinal)
     {
+        ["RestartTitle"] = ("Updates are installed", "Updates sind installiert"),
+        ["RestartQuestion"] = ("Windows has to restart. Restart now? Save your work first.", "Windows muss neu starten. Jetzt neu starten? Speichere vorher deine Arbeit."),
+        ["RestartNotice"] = ("Updates are installed. This computer restarts in {0} minute(s).", "Updates sind installiert. Der Computer startet in {0} Minute(n) neu."),
         ["KioskTitle"] = ("MatHub Kiosk", "MatHub Kiosk"),
         ["KioskSub"] = ("Programs and help for {0}", "Programme und Hilfe für {0}"),
         ["Search"] = ("Search", "Suchen"),

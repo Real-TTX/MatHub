@@ -5,10 +5,39 @@ using Microsoft.EntityFrameworkCore;
 namespace MatHub.Services.Clients;
 
 /// <summary>What the list of clients shows; <paramref name="Update"/>: only the clients winget offers an update of this program (its id) on.</summary>
-public sealed record ClientCriteria(string? Search, string? State, long? GroupId, string? System, string Sort, bool Descending, int Page, int PageSize, string? Update = null);
+public sealed record ClientCriteria(string? Search, string? State, long? GroupId, string? System, string Sort, bool Descending, int Page, int PageSize, string? Update = null, long? RuleId = null, long? PatchId = null);
 
 public sealed record ClientRow(
-    long Id, string Name, ClientStatus Status, bool Online, string? OperatingSystem, string? IpAddresses, string? LastUser, DateTime? LastSeen, int Updates, string? AgentVersion);
+    long Id, string Name, ClientStatus Status, bool Online, string? OperatingSystem, string? IpAddresses, string? LastUser, DateTime? LastSeen, int Updates, string? AgentVersion)
+{
+    public string? Domain { get; init; }
+
+    public string? Model { get; init; }
+
+    public string? SerialNumber { get; init; }
+
+    public string? OsBuild { get; init; }
+
+    public string? Location { get; init; }
+
+    public string? AssignedTo { get; init; }
+
+    public string? InventoryNumber { get; init; }
+
+    public string Tags { get; init; } = string.Empty;
+
+    public int Patches { get; init; }
+
+    public int PatchesSecurity { get; init; }
+
+    public int Findings { get; init; }
+
+    public RuleSeverity Worst { get; init; }
+
+    public bool RebootPending { get; init; }
+
+    public bool Scanned { get; init; }
+}
 
 public sealed record ClientList(IReadOnlyList<ClientRow> Items, int Total, int Matching);
 
@@ -16,11 +45,38 @@ public sealed record ClientGroupRef(long Id, string Name, string? Colour, GroupK
 
 public sealed record ClientDetail(Client Client, bool Online, IReadOnlyList<ClientGroupRef> Groups);
 
-/// <summary>What a person may change of a client: the description, the tags and the static groups.</summary>
-public sealed record ClientForm(string? Description, string? Tags, IReadOnlyList<long> GroupIds);
+/// <summary>What a person may change of a client: the description, the tags, the static groups and what is known about the device as a thing somebody bought.</summary>
+public sealed record ClientForm(string? Description, string? Tags, IReadOnlyList<long> GroupIds)
+{
+    public string? InventoryNumber { get; init; }
+
+    public string? AssignedTo { get; init; }
+
+    public string? Location { get; init; }
+
+    public string? CostCenter { get; init; }
+
+    public string? Supplier { get; init; }
+
+    public DateOnly? PurchaseDate { get; init; }
+
+    public DateOnly? WarrantyDate { get; init; }
+}
 
 /// <summary>The clients an actor reaches in numbers: by state and by operating system (the overview).</summary>
-public sealed record ClientOverview(int Total, int Online, int Offline, int Pending, int Disabled, int WithUpdates, IReadOnlyList<(string System, int Count)> Systems);
+public sealed record ClientOverview(int Total, int Online, int Offline, int Pending, int Disabled, int WithUpdates, IReadOnlyList<(string System, int Count)> Systems)
+{
+    public int Active => Online + Offline;
+
+    /// <summary>Active clients with a finding of this weight as their worst.</summary>
+    public int Critical { get; init; }
+
+    public int Warning { get; init; }
+
+    public int MissingSecurity { get; init; }
+
+    public int RebootPending { get; init; }
+}
 
 public sealed record SoftwareRow(string Name, string? Version, string? Publisher, string? WingetId, string? AvailableVersion);
 
@@ -53,7 +109,8 @@ public static class ClientService
             var s = $"%{c.Search.Trim()}%";
             q = q.Where(x => EF.Functions.ILike(x.Name, s) || EF.Functions.ILike(x.IpAddresses ?? string.Empty, s) || EF.Functions.ILike(x.LastUser ?? string.Empty, s)
                              || EF.Functions.ILike(x.SerialNumber ?? string.Empty, s) || EF.Functions.ILike(x.Tags, s) || EF.Functions.ILike(x.Description ?? string.Empty, s)
-                             || EF.Functions.ILike(x.MacAddresses ?? string.Empty, s));
+                             || EF.Functions.ILike(x.MacAddresses ?? string.Empty, s) || EF.Functions.ILike(x.InventoryNumber ?? string.Empty, s)
+                             || EF.Functions.ILike(x.AssignedTo ?? string.Empty, s) || EF.Functions.ILike(x.Location ?? string.Empty, s) || EF.Functions.ILike(x.Model ?? string.Empty, s));
         }
 
         var since = DateTime.UtcNow - OnlineWindow;
@@ -64,8 +121,22 @@ public static class ClientService
             "pending" => q.Where(x => x.Status == ClientStatus.Pending),
             "disabled" => q.Where(x => x.Status == ClientStatus.Disabled),
             "updates" => q.Where(x => x.UpdatesAvailable > 0),
+            "patches" => q.Where(x => x.Status == ClientStatus.Active && x.PatchesSecurity > 0),
+            "findings" => q.Where(x => x.Status == ClientStatus.Active && x.WorstFinding >= RuleSeverity.Warning),
+            "critical" => q.Where(x => x.Status == ClientStatus.Active && x.WorstFinding == RuleSeverity.Critical),
+            "reboot" => q.Where(x => x.Status == ClientStatus.Active && x.RebootPendingSince != null),
             _ => q,
         };
+        if (c.RuleId is { } rule)
+        {
+            q = q.Where(x => db.Findings.Any(f => f.ClientId == x.Id && f.ComplianceRuleId == rule));
+        }
+
+        if (c.PatchId is { } patch)
+        {
+            q = q.Where(x => db.ClientPatches.Any(p => p.ClientId == x.Id && p.PatchId == patch && p.State != PatchState.Installed));
+        }
+
         if (c.GroupId is { } group)
         {
             q = q.Where(x => db.ClientGroupMembers.Any(m => m.ClientId == x.Id && m.ClientGroupId == group));
@@ -92,16 +163,30 @@ public static class ClientService
             ("os", true) => q.OrderByDescending(x => x.OperatingSystem).ThenBy(x => x.Name),
             ("updates", false) => q.OrderBy(x => x.UpdatesAvailable).ThenBy(x => x.Name),
             ("updates", true) => q.OrderByDescending(x => x.UpdatesAvailable).ThenBy(x => x.Name),
+            ("patches", false) => q.OrderBy(x => x.PatchesMissing).ThenBy(x => x.Name),
+            ("patches", true) => q.OrderByDescending(x => x.PatchesSecurity).ThenByDescending(x => x.PatchesMissing).ThenBy(x => x.Name),
+            ("findings", false) => q.OrderBy(x => x.WorstFinding).ThenBy(x => x.Findings).ThenBy(x => x.Name),
+            ("findings", true) => q.OrderByDescending(x => x.WorstFinding).ThenByDescending(x => x.Findings).ThenBy(x => x.Name),
+            ("user", false) => q.OrderBy(x => x.LastUser).ThenBy(x => x.Name),
+            ("user", true) => q.OrderByDescending(x => x.LastUser).ThenBy(x => x.Name),
             ("created", false) => q.OrderBy(x => x.CreateDate),
             ("created", true) => q.OrderByDescending(x => x.CreateDate),
             (_, true) => q.OrderByDescending(x => x.Name),
             _ => q.OrderBy(x => x.Name),
         };
         var rows = await q.Skip((c.Page - 1) * c.PageSize).Take(c.PageSize)
-            .Select(x => new { x.Id, x.Name, x.Status, x.OperatingSystem, x.IpAddresses, x.LastUser, x.LastSeenDate, x.UpdatesAvailable, x.AgentVersion })
+            .Select(x => new
+            {
+                x.Id, x.Name, x.Status, x.OperatingSystem, x.IpAddresses, x.LastUser, x.LastSeenDate, x.UpdatesAvailable, x.AgentVersion, x.Domain, x.Model, x.SerialNumber, x.OsBuild, x.Location,
+                x.AssignedTo, x.InventoryNumber, x.Tags, x.PatchesMissing, x.PatchesSecurity, x.Findings, x.WorstFinding, x.RebootPendingSince, x.LastPatchScanDate,
+            })
             .ToListAsync(ct);
         return new ClientList(
-            rows.Select(x => new ClientRow(x.Id, x.Name, x.Status, IsOnline(x.LastSeenDate), x.OperatingSystem, x.IpAddresses, x.LastUser, x.LastSeenDate, x.UpdatesAvailable, x.AgentVersion)).ToList(),
+            rows.Select(x => new ClientRow(x.Id, x.Name, x.Status, IsOnline(x.LastSeenDate), x.OperatingSystem, x.IpAddresses, x.LastUser, x.LastSeenDate, x.UpdatesAvailable, x.AgentVersion)
+            {
+                Domain = x.Domain, Model = x.Model, SerialNumber = x.SerialNumber, OsBuild = x.OsBuild, Location = x.Location, AssignedTo = x.AssignedTo, InventoryNumber = x.InventoryNumber, Tags = x.Tags,
+                Patches = x.PatchesMissing, PatchesSecurity = x.PatchesSecurity, Findings = x.Findings, Worst = x.WorstFinding, RebootPending = x.RebootPendingSince is not null, Scanned = x.LastPatchScanDate is not null,
+            }).ToList(),
             total, matching);
     }
 
@@ -115,14 +200,18 @@ public static class ClientService
 
         var since = DateTime.UtcNow - OnlineWindow;
         var rows = await AccessRules.Clients(db, actor).AsNoTracking()
-            .Select(c => new { c.Status, Online = c.LastSeenDate > since, c.OperatingSystem, c.UpdatesAvailable })
+            .Select(c => new { c.Status, Online = c.LastSeenDate > since, c.OperatingSystem, c.UpdatesAvailable, c.WorstFinding, c.PatchesSecurity, Reboot = c.RebootPendingSince != null })
             .ToListAsync(ct);
         var active = rows.Where(r => r.Status == ClientStatus.Active).ToList();
         var systems = active.Where(r => !string.IsNullOrWhiteSpace(r.OperatingSystem)).GroupBy(r => r.OperatingSystem!)
             .Select(g => (g.Key, g.Count())).OrderByDescending(x => x.Item2).ThenBy(x => x.Key).ToList();
         return new ClientOverview(
             rows.Count, active.Count(r => r.Online), active.Count(r => !r.Online), rows.Count(r => r.Status == ClientStatus.Pending),
-            rows.Count(r => r.Status == ClientStatus.Disabled), active.Count(r => r.UpdatesAvailable > 0), systems);
+            rows.Count(r => r.Status == ClientStatus.Disabled), active.Count(r => r.UpdatesAvailable > 0), systems)
+        {
+            Critical = active.Count(r => r.WorstFinding == RuleSeverity.Critical), Warning = active.Count(r => r.WorstFinding == RuleSeverity.Warning),
+            MissingSecurity = active.Count(r => r.PatchesSecurity > 0), RebootPending = active.Count(r => r.Reboot),
+        };
     }
 
     /// <summary>The operating systems of the clients the actor reaches (the filter of the list).</summary>
@@ -167,6 +256,13 @@ public static class ClientService
 
         client.Description = Clean(form.Description, 1000);
         client.Tags = NormalizeTags(form.Tags);
+        client.InventoryNumber = Clean(form.InventoryNumber, 80);
+        client.AssignedTo = Clean(form.AssignedTo, 200);
+        client.Location = Clean(form.Location, 200);
+        client.CostCenter = Clean(form.CostCenter, 80);
+        client.Supplier = Clean(form.Supplier, 200);
+        client.PurchaseDate = form.PurchaseDate;
+        client.WarrantyDate = form.WarrantyDate;
 
         // the static groups the actor may choose: what was ticked is kept, what was not is removed; groups the actor cannot see stay as they are
         var choosable = await AccessRules.Groups(db, actor).Where(g => g.Kind == GroupKind.Static).Select(g => g.Id).ToListAsync(ct);

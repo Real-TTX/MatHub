@@ -67,8 +67,29 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, Current
 
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
+    public DbSet<Patch> Patches => Set<Patch>();
+
+    public DbSet<ClientPatch> ClientPatches => Set<ClientPatch>();
+
+    public DbSet<PatchRing> PatchRings => Set<PatchRing>();
+
+    public DbSet<MaintenanceWindow> MaintenanceWindows => Set<MaintenanceWindow>();
+
+    public DbSet<ComplianceRule> ComplianceRules => Set<ComplianceRule>();
+
+    public DbSet<Finding> Findings => Set<Finding>();
+
+    public DbSet<DailyFigure> DailyFigures => Set<DailyFigure>();
+
+    public DbSet<License> Licenses => Set<License>();
+
+    public DbSet<Report> Reports => Set<Report>();
+
+    public DbSet<SavedView> SavedViews => Set<SavedView>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
+        Management(b);
         b.Entity<User>(e =>
         {
             e.ToTable("User");
@@ -392,6 +413,132 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, Current
             e.ToTable("SystemSetting");
             e.Property(x => x.PublicUrl).HasMaxLength(300);
             e.Property(x => x.BootUrl).HasMaxLength(300);
+        });
+    }
+
+    /// <summary>Updates of Windows, maintenance windows, compliance, licences, reports and saved views.</summary>
+    private static void Management(ModelBuilder b)
+    {
+        b.Entity<Client>(e =>
+        {
+            e.Property(x => x.Security).HasColumnType("jsonb");
+            e.Property(x => x.PatchScanError).HasMaxLength(500);
+            e.Property(x => x.InventoryNumber).HasMaxLength(80);
+            e.Property(x => x.AssignedTo).HasMaxLength(200);
+            e.Property(x => x.Location).HasMaxLength(200);
+            e.Property(x => x.CostCenter).HasMaxLength(80);
+            e.Property(x => x.Supplier).HasMaxLength(200);
+            e.HasIndex(x => x.LastSeenDate);
+        });
+
+        b.Entity<Patch>(e =>
+        {
+            e.ToTable("Patch");
+            e.HasIndex(x => x.UpdateId).IsUnique();
+            e.Property(x => x.UpdateId).HasMaxLength(64);
+            e.Property(x => x.Title).HasMaxLength(400);
+            e.Property(x => x.Kb).HasMaxLength(20);
+            e.Property(x => x.Severity).HasMaxLength(20);
+            e.Property(x => x.Class).HasMaxLength(20);
+            e.Property(x => x.Url).HasMaxLength(500);
+        });
+
+        b.Entity<ClientPatch>(e =>
+        {
+            e.ToTable("ClientPatch");
+            e.HasIndex(x => new { x.ClientId, x.PatchId }).IsUnique();
+            e.HasIndex(x => new { x.PatchId, x.State });
+            e.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Patch).WithMany().HasForeignKey(x => x.PatchId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Error).HasMaxLength(500);
+        });
+
+        b.Entity<PatchRing>(e =>
+        {
+            e.ToTable("PatchRing");
+            e.Property(x => x.Name).HasMaxLength(120);
+            e.Property(x => x.Description).HasMaxLength(1000);
+            e.Property(x => x.AutoClasses).HasMaxLength(200);
+            e.HasQueryFilter(x => x.UpdateState != SoftEntity.Deleted);
+        });
+
+        b.Entity<MaintenanceWindow>(e =>
+        {
+            e.ToTable("MaintenanceWindow");
+            e.Property(x => x.Name).HasMaxLength(120);
+            e.Property(x => x.TimeZone).HasMaxLength(64);
+            e.HasQueryFilter(x => x.UpdateState != SoftEntity.Deleted);
+        });
+
+        b.Entity<ComplianceRule>(e =>
+        {
+            e.ToTable("ComplianceRule");
+            e.Property(x => x.Name).HasMaxLength(120);
+            e.Property(x => x.Value).HasMaxLength(200);
+            e.HasOne(x => x.Script).WithMany().HasForeignKey(x => x.ScriptId).OnDelete(DeleteBehavior.SetNull);
+            e.HasQueryFilter(x => x.UpdateState != SoftEntity.Deleted);
+        });
+
+        b.Entity<Finding>(e =>
+        {
+            e.ToTable("Finding");
+            e.HasIndex(x => new { x.ClientId, x.ComplianceRuleId }).IsUnique();
+            e.HasIndex(x => x.ComplianceRuleId);
+            e.HasOne(x => x.Client).WithMany().HasForeignKey(x => x.ClientId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.ComplianceRule).WithMany().HasForeignKey(x => x.ComplianceRuleId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Detail).HasMaxLength(300);
+        });
+
+        b.Entity<DailyFigure>(e =>
+        {
+            e.ToTable("DailyFigure");
+            e.HasIndex(x => x.Day).IsUnique();
+        });
+
+        b.Entity<License>(e =>
+        {
+            e.ToTable("License");
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Publisher).HasMaxLength(200);
+            e.Property(x => x.SoftwareMatch).HasMaxLength(200);
+            e.Property(x => x.ContractNumber).HasMaxLength(120);
+            e.Property(x => x.Notes).HasMaxLength(4000);
+            e.Property(x => x.Cost).HasPrecision(12, 2);
+            e.HasQueryFilter(x => x.UpdateState != SoftEntity.Deleted);
+        });
+
+        b.Entity<Report>(e =>
+        {
+            e.ToTable("Report");
+            e.Property(x => x.Name).HasMaxLength(120);
+            e.Property(x => x.Description).HasMaxLength(1000);
+            e.Property(x => x.Columns).HasMaxLength(1000);
+            e.Property(x => x.Conditions).HasColumnType("jsonb");
+            e.Property(x => x.Recipients).HasMaxLength(1000);
+            e.HasQueryFilter(x => x.UpdateState != SoftEntity.Deleted);
+        });
+
+        b.Entity<SavedView>(e =>
+        {
+            e.ToTable("SavedView");
+            e.HasIndex(x => new { x.UserId, x.List });
+            e.Property(x => x.List).HasMaxLength(40);
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.Query).HasMaxLength(2000);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<SystemSetting>(e =>
+        {
+            e.Property(x => x.PatchScanHours).HasDefaultValue(12);
+            e.Property(x => x.AlertRecipients).HasMaxLength(1000);
+            e.Property(x => x.AlertWebhook).HasMaxLength(500);
+            e.Property(x => x.RemoteUrl).HasMaxLength(500);
+        });
+        b.Entity<User>(e =>
+        {
+            e.Property(x => x.TotpSecretProtected).HasMaxLength(1000);
+            e.Property(x => x.RecoveryCodes).HasMaxLength(1000);
         });
     }
 

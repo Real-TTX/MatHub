@@ -7,7 +7,9 @@ using MimeKit;
 namespace MatHub.Services.Mail;
 
 /// <summary>One mail waiting to be sent.</summary>
-public sealed record OutgoingMail(string To, string ToName, string Subject, string Text);
+public sealed record OutgoingMail(string To, string ToName, string Subject, string Text, MailFile? File = null);
+
+public sealed record MailFile(string Name, string ContentType, byte[] Content);
 
 /// <summary>
 /// Mail goes through MatSMTP (the relay of the Mattiverse family) and only when the environment names it (<c>MATSMTP_HOST</c> and friends, <see cref="MatSmtpSettings"/>;
@@ -55,7 +57,13 @@ public sealed class MailService(IConfiguration configuration, ILogger<MailServic
         message.From.Add(MailboxAddress.Parse(_smtp.FromAddress ?? $"mathub@{_smtp.Host}"));
         message.To.Add(new MailboxAddress(mail.ToName, mail.To));
         message.Subject = mail.Subject;
-        message.Body = new TextPart("plain") { Text = mail.Text };
+        var body = new BodyBuilder { TextBody = mail.Text };
+        if (mail.File is { } file)
+        {
+            body.Attachments.Add(file.Name, file.Content, ContentType.Parse(file.ContentType));
+        }
+
+        message.Body = body.ToMessageBody();
 
         using var client = new SmtpClient { Timeout = 15000 };
         var security = _smtp.UseTls ? SecureSocketOptions.SslOnConnect : _smtp.UseStartTls ? SecureSocketOptions.StartTls : SecureSocketOptions.None;

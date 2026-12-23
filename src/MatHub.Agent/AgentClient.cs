@@ -62,6 +62,34 @@ public sealed class AgentClient : IDisposable
         Check(response);
     }
 
+    public async Task SendPatchesAsync(PatchReport report, CancellationToken ct)
+    {
+        using var response = await _http.PostAsJsonAsync("api/agent/v1/patches", report, Json, ct);
+        Check(response);
+    }
+
+    /// <summary>A call the server holds until there is work (at most half a minute); null: the server does not know it.</summary>
+    public async Task<WaitResponse?> WaitAsync(CancellationToken ct)
+    {
+        using var response = await _http.GetAsync("api/agent/v1/wait?seconds=30", ct);
+        if (response.StatusCode is HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        Check(response);
+        return await response.Content.ReadFromJsonAsync<WaitResponse>(Json, ct) ?? new WaitResponse();
+    }
+
+    public async Task AnswerLiveAsync(Guid id, LiveAnswer answer, CancellationToken ct)
+    {
+        using var response = await _http.PostAsJsonAsync($"api/agent/v1/live/{id}", answer, Json, ct);
+        if (response.StatusCode is not HttpStatusCode.NotFound)
+        {
+            Check(response);
+        }
+    }
+
     /// <summary>The offers of the kiosk for this computer, as the server has them now.</summary>
     public async Task<KioskOffer> KioskAsync(CancellationToken ct)
     {

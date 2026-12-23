@@ -60,7 +60,7 @@ public static class Inventory
         var software = Software();
         var upgrades = await Winget.UpgradesAsync(ct);
         var installed = await Winget.InstalledAsync(ct);
-        return report with { Software = software, WingetUpgrades = upgrades, WingetInstalled = installed, Platform = JobRunner.Platform };
+        return await Protection.AddAsync(report with { Software = software, WingetUpgrades = upgrades, WingetInstalled = installed, Platform = JobRunner.Platform }, ct);
     }
 
     /// <summary>The user signed in at the console now, else the last one.</summary>
@@ -74,23 +74,7 @@ public static class Inventory
 
     private static async Task<InventoryReport?> FactsAsync(CancellationToken ct)
     {
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(Facts));
-        var result = await ProcessRunner.RunAsync(PowerShell.Path, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], TimeSpan.FromMinutes(2), ct);
-        // the output holds what PowerShell writes on its error stream too (progress as CLIXML): the facts are the one line of JSON
-        var json = result.Output.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith('{') && l.EndsWith('}'));
-        if (result.ExitCode != 0 || json is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<InventoryReport>(json, Json);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
+        return await PowerShell.JsonAsync<InventoryReport>(Facts, TimeSpan.FromMinutes(2), Json, ct);
     }
 
     /// <summary>The programs of the uninstall keys: the machine's (64 and 32 bit) and those of every user that is loaded; no system components and no updates.</summary>
@@ -155,4 +139,28 @@ public static class Inventory
 public static class PowerShell
 {
     public static string Path => System.IO.Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+
+    public static Task<ProcessResult> RunAsync(string script, TimeSpan timeout, CancellationToken ct)
+        => ProcessRunner.RunAsync(Path, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script))], timeout, ct);
+
+    /// <summary>Runs a script that writes one line of JSON; null when it failed.</summary>
+    public static async Task<T?> JsonAsync<T>(string script, TimeSpan timeout, JsonSerializerOptions options, CancellationToken ct) where T : class
+    {
+        var result = await RunAsync(script, timeout, ct);
+        // the output holds what PowerShell writes on its error stream too (progress as CLIXML): the answer is the one line of JSON
+        var json = result.Output.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith('{') && l.EndsWith('}'));
+        if (result.ExitCode != 0 || json is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<T>(json, options);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }

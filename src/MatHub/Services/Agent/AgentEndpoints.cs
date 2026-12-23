@@ -5,6 +5,7 @@ using MatHub.Services.Jobs;
 using MatHub.Services.Kiosk;
 using Microsoft.AspNetCore.DataProtection;
 using MatHub.Services.Packages;
+using MatHub.Services.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace MatHub.Services.Agent;
@@ -44,7 +45,16 @@ public static class AgentEndpoints
             client.LastSeenDate = now;
             client.AgentVersion = Trim(request.AgentVersion, 60) ?? client.AgentVersion;
             client.LastUser = Trim(request.LastUser, 200) ?? client.LastUser;
-            client.BootDate = request.BootTime?.ToUniversalTime() ?? client.BootDate;
+            var boot = request.BootTime?.ToUniversalTime() ?? client.BootDate;
+            if (client.RebootPendingSince is not null && client.BootDate is { } before && boot > before.AddMinutes(2))
+            {
+                // it restarted: what waited for it is done, look again
+                client.RebootPendingSince = null;
+                client.PatchScanRequested = true;
+                client.InventoryRequested = true;
+            }
+
+            client.BootDate = boot;
             var settings = await SettingsStore.LoadAsync(db, ct);
             ClientService.PollSeconds = settings.AgentPollSeconds;
             await db.SaveChangesAsync(ct);
@@ -55,6 +65,7 @@ public static class AgentEndpoints
             }
 
             var inventoryDue = client.InventoryRequested || client.LastInventoryDate is null || client.LastInventoryDate < now.AddHours(-settings.InventoryHours);
+            var patchScanDue = client.PatchScanRequested || client.LastPatchScanDate is null || client.LastPatchScanDate < now.AddHours(-settings.PatchScanHours);
             var jobs = await JobService.TakeAsync(db, client.Id, 1, ct, protection);
             return Results.Ok(new PollResponse
             {
@@ -64,6 +75,8 @@ public static class AgentEndpoints
                     ? Math.Min(5, settings.AgentPollSeconds)
                     : settings.AgentPollSeconds,
                 InventoryDue = inventoryDue,
+                PatchScanDue = patchScanDue,
+                ManageWindowsUpdate = await PatchService.ManagesAsync(db, client.Id, ct),
                 Jobs = jobs,
                 Agent = files.Release(),
             });
@@ -90,6 +103,56 @@ public static class AgentEndpoints
 
             await InventoryService.ApplyAsync(db, client, report, ct);
             return Results.NoContent();
+        });
+
+        api.MapPost("/patches", async (PatchReport report, HttpContext http, AppDbContext db, CancellationToken ct) =>
+        {
+            var (client, denied) = await AuthenticateAsync(http, db, ct);
+            if (client is null)
+            {
+                return denied!;
+            }
+
+            await PatchService.ApplyAsync(db, client, report, ct);
+            return Results.NoContent();
+        });
+
+        // the open line: held until there is something to do, at most 30 seconds
+        api.MapGet("/wait", async (int? seconds, HttpContext http, IServiceScopeFactory scopes, IHostApplicationLifetime life, CancellationToken ct) =>
+        {
+            long id;
+            using (var scope = scopes.CreateScope())
+            {
+                // the connection to the database goes back before the wait: thousands of agents may be on the line
+                var (client, denied) = await AuthenticateAsync(http, scope.ServiceProvider.GetRequiredService<AppDbContext>(), ct);
+                if (client is null)
+                {
+                    return denied!;
+                }
+
+                if (client.Status != ClientStatus.Active)
+                {
+                    return Results.StatusCode(StatusCodes.Status409Conflict);
+                }
+
+                id = client.Id;
+            }
+
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct, life.ApplicationStopping);
+            try
+            {
+                return Results.Ok(await AgentLine.WaitAsync(id, TimeSpan.FromSeconds(Math.Clamp(seconds ?? 25, 1, 30)), stop.Token));
+            }
+            catch (OperationCanceledException)
+            {
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+        });
+
+        api.MapPost("/live/{id:guid}", async (Guid id, LiveAnswer answer, HttpContext http, AppDbContext db, CancellationToken ct) =>
+        {
+            var (client, denied) = await AuthenticateAsync(http, db, ct);
+            return client is null ? denied! : AgentLine.Answer(client.Id, id, answer) ? Results.NoContent() : Results.NotFound();
         });
 
         // the installer of a package, only for an agent that has a run of it (also as the step of a sequence)

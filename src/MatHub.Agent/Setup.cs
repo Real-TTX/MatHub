@@ -130,6 +130,7 @@ public static class Setup
         Thread.Sleep(2000);
         Sc("delete", $"\"{AgentInfo.ServiceName}\"");
         Kiosk(install: false);
+        WindowsUpdate.Manage(false);
         Unregister();
 
         // what a run left is no data: gone in any case; the rest only when asked

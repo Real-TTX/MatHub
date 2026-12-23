@@ -26,15 +26,30 @@ public static class Permission
     public const string RolloutManage = "rollout-manage";
     public const string KioskManage = "kiosk-manage";
 
+    /// <summary>Live on a computer: its processes, services and events, commands as SYSTEM.</summary>
+    public const string ClientsRemote = "clients-remote";
+    public const string PatchesView = "patches-view";
+    public const string PatchesManage = "patches-manage";
+    public const string ComplianceView = "compliance-view";
+    public const string ComplianceManage = "compliance-manage";
+    public const string LicensesView = "licenses-view";
+    public const string LicensesManage = "licenses-manage";
+    public const string ReportsView = "reports-view";
+    public const string ReportsManage = "reports-manage";
+
     /// <summary>Every permission, in the order of the role page (grouped by area).</summary>
     public static IReadOnlyList<string> All { get; } =
     [
-        ClientsView, ClientsManage, ClientsEnroll, GroupsManage,
+        ClientsView, ClientsManage, ClientsEnroll, ClientsRemote, GroupsManage,
+        PatchesView, PatchesManage,
+        ComplianceView, ComplianceManage,
         ScriptsView, ScriptsEdit, ScriptsRun, SecretsManage,
         PackagesView, PackagesEdit, PackagesDeploy,
         JobsView, JobsManage,
         RolloutView, RolloutManage,
         KioskManage,
+        LicensesView, LicensesManage,
+        ReportsView, ReportsManage,
     ];
 
     /// <summary>The area of a permission (<c>clients</c> of <c>clients-view</c>); the platform allows small letters, digits, - and _ in a key.</summary>

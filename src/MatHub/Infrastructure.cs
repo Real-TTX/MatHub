@@ -62,6 +62,7 @@ public static class Database
     {
         using var scope = app.Services.CreateScope();
         await MatHub.Services.Access.RoleService.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+        await MatHub.Services.Security.ComplianceService.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
     }
 }
 

@@ -8,7 +8,11 @@ namespace MatHub.Services;
 /// <param name="AllClients">The role reaches every client; else only the members of <paramref name="GroupIds"/>.</param>
 public sealed record UserSnapshot(
     long Id, string Email, string DisplayName, UserRole Role, string Theme, string Scheme, string TimeZone, string Language,
-    IReadOnlySet<string> Permissions, bool AllClients, IReadOnlyList<long> GroupIds, string? RoleName);
+    IReadOnlySet<string> Permissions, bool AllClients, IReadOnlyList<long> GroupIds, string? RoleName)
+{
+    /// <summary>The installation asks for a second factor and this person signed in here without one.</summary>
+    public bool TwoFactorDue { get; init; }
+}
 
 /// <summary>The signed-in user of the request. Background work and the agent API have none (<see cref="Id"/> is <c>null</c>).</summary>
 public sealed class CurrentUser(IHttpContextAccessor accessor)

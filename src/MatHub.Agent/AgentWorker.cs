@@ -45,6 +45,17 @@ public sealed class AgentWorker(AgentConfig config, AgentClient client, JobRunne
                     logger.LogInformation("Inventory sent.");
                 }
 
+                if (poll.ManageWindowsUpdate is { } manage)
+                {
+                    WindowsUpdate.Manage(manage, logger);
+                }
+
+                if (poll.PatchScanDue)
+                {
+                    await client.SendPatchesAsync(await WindowsUpdate.ScanAsync(stoppingToken), stoppingToken);
+                    logger.LogInformation("The missing updates of Windows are reported.");
+                }
+
                 foreach (var job in poll.Jobs)
                 {
                     var result = await runner.RunAsync(job, stoppingToken);

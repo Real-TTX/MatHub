@@ -194,10 +194,14 @@ public static class GroupService
 
     // ---- the members of the dynamic groups ----------------------------------------------------------------------------------------
 
-    private sealed record ClientFacts(long Id, string Name, string? OperatingSystem, string? Domain, string? Manufacturer, string? Model, string? IpAddresses, string Tags);
+    private sealed record ClientFacts(long Id, string Name, string? OperatingSystem, string? Domain, string? Manufacturer, string? Model, string? IpAddresses, string Tags, string? Location, string? CostCenter)
+    {
+        public IReadOnlyList<string> Software { get; init; } = [];
+    }
 
     /// <summary>Whether a client matches the rule of a dynamic group (case-insensitive; a tag must match one tag, an address one address).</summary>
-    public static bool Matches(GroupRuleField field, GroupRuleOperator op, string? value, string name, string? os, string? domain, string? manufacturer, string? model, string? ips, string tags)
+    public static bool Matches(GroupRuleField field, GroupRuleOperator op, string? value, string name, string? os, string? domain, string? manufacturer, string? model, string? ips, string tags,
+        string? location = null, string? costCenter = null, IReadOnlyList<string>? software = null)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -230,6 +234,9 @@ public static class GroupService
             GroupRuleField.Model => Test(model),
             GroupRuleField.IpAddress => Split(ips).Any(Test),
             GroupRuleField.Tag => Split(tags).Any(Test),
+            GroupRuleField.Location => Test(location),
+            GroupRuleField.CostCenter => Test(costCenter),
+            GroupRuleField.Software => software?.Any(Test) == true,
             _ => Test(name),
         };
     }
@@ -238,13 +245,23 @@ public static class GroupService
     private static bool Matches(ClientGroup g, ClientFacts c)
     {
         var conditions = Conditions(g);
-        bool One(GroupCondition x) => Matches(x.Field, x.Operator, x.Value, c.Name, c.OperatingSystem, c.Domain, c.Manufacturer, c.Model, c.IpAddresses, c.Tags);
+        bool One(GroupCondition x) => Matches(x.Field, x.Operator, x.Value, c.Name, c.OperatingSystem, c.Domain, c.Manufacturer, c.Model, c.IpAddresses, c.Tags, c.Location, c.CostCenter, c.Software);
         return conditions.Count > 0 && (g.MatchAny ? conditions.Any(One) : conditions.All(One));
     }
 
-    private static Task<List<ClientFacts>> FactsAsync(AppDbContext db, long? clientId, CancellationToken ct)
-        => db.Clients.AsNoTracking().Where(c => clientId == null || c.Id == clientId)
-            .Select(c => new ClientFacts(c.Id, c.Name, c.OperatingSystem, c.Domain, c.Manufacturer, c.Model, c.IpAddresses, c.Tags)).ToListAsync(ct);
+    private static async Task<List<ClientFacts>> FactsAsync(AppDbContext db, long? clientId, IEnumerable<ClientGroup> groups, CancellationToken ct)
+    {
+        var facts = await db.Clients.AsNoTracking().Where(c => clientId == null || c.Id == clientId)
+            .Select(c => new ClientFacts(c.Id, c.Name, c.OperatingSystem, c.Domain, c.Manufacturer, c.Model, c.IpAddresses, c.Tags, c.Location, c.CostCenter)).ToListAsync(ct);
+        if (!groups.Any(g => Conditions(g).Any(x => x.Field == GroupRuleField.Software)))
+        {
+            return facts;
+        }
+
+        // the programs only when a rule looks at them: they are many
+        var programs = (await db.ClientSoftware.AsNoTracking().Where(s => clientId == null || s.ClientId == clientId).Select(s => new { s.ClientId, s.Name }).ToListAsync(ct)).ToLookup(s => s.ClientId, s => s.Name);
+        return facts.Select(f => f with { Software = [.. programs[f.Id]] }).ToList();
+    }
 
     /// <summary>Computes the members of one dynamic group anew.</summary>
     public static async Task RefreshAsync(AppDbContext db, ClientGroup group, CancellationToken ct = default)
@@ -254,20 +271,20 @@ public static class GroupService
             return;
         }
 
-        var clients = await FactsAsync(db, null, ct);
+        var clients = await FactsAsync(db, null, [group], ct);
         await ApplyAsync(db, group.Id, clients.Where(c => Matches(group, c)).Select(c => c.Id).ToHashSet(), null, ct);
     }
 
     /// <summary>Puts one client into the dynamic groups it matches now and out of the others (after its inventory or a change of its tags).</summary>
     public static async Task RefreshClientAsync(AppDbContext db, long clientId, CancellationToken ct = default)
     {
-        var facts = (await FactsAsync(db, clientId, ct)).FirstOrDefault();
+        var groups = await db.ClientGroups.AsNoTracking().Where(g => g.Kind == GroupKind.Dynamic).ToListAsync(ct);
+        var facts = (await FactsAsync(db, clientId, groups, ct)).FirstOrDefault();
         if (facts is null)
         {
             return;
         }
 
-        var groups = await db.ClientGroups.AsNoTracking().Where(g => g.Kind == GroupKind.Dynamic).ToListAsync(ct);
         foreach (var g in groups)
         {
             await ApplyAsync(db, g.Id, Matches(g, facts) ? [clientId] : [], clientId, ct);
@@ -283,7 +300,7 @@ public static class GroupService
             return;
         }
 
-        var clients = await FactsAsync(db, null, ct);
+        var clients = await FactsAsync(db, null, groups, ct);
         foreach (var g in groups)
         {
             await ApplyAsync(db, g.Id, clients.Where(c => Matches(g, c)).Select(c => c.Id).ToHashSet(), null, ct);

@@ -14,6 +14,8 @@ public static class JobUi
         JobKind.Inventory => "list-checks",
         JobKind.Restart => "power",
         JobKind.Sequence => "route",
+        JobKind.PatchInstall => "shield",
+        JobKind.PatchRestart => "power",
         _ => "play",
     };
 

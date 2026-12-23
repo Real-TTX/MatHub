@@ -31,8 +31,14 @@ public static class InventoryService
         client.IpAddresses = Trim(string.Join(", ", r.Network.SelectMany(n => n.Addresses).Distinct()), 1000);
         client.MacAddresses = Trim(string.Join(", ", r.Network.Select(n => NormalizeMac(n.MacAddress)).Where(m => m is not null).Distinct()), 1000);
         // PostgreSQL takes no NUL in text or jsonb (a value of the registry may end with one)
-        client.Inventory = JsonSerializer.Serialize(new { r.Disks, r.Network, r.BiosVersion, r.BiosDate, r.ProcessorCores, r.ProcessorThreads, r.Graphics, r.OsInstallDate, r.SecureBoot, r.Platform }, Json)
+        client.Inventory = JsonSerializer.Serialize(new { r.Disks, r.Network, r.BiosVersion, r.BiosDate, r.ProcessorCores, r.ProcessorThreads, r.Graphics, r.OsInstallDate, r.SecureBoot, r.Platform, r.PhysicalDisks, r.Battery }, Json)
             .Replace("\\u0000", string.Empty, StringComparison.Ordinal);
+        if (r.Security is { } security)
+        {
+            client.Security = JsonSerializer.Serialize(security, Json).Replace("\\u0000", string.Empty, StringComparison.Ordinal);
+            client.RebootPendingSince = security.RebootPending switch { true => client.RebootPendingSince ?? DateTime.UtcNow, false => null, _ => client.RebootPendingSince };
+        }
+
         client.LastInventoryDate = DateTime.UtcNow;
         client.InventoryRequested = false;
 
@@ -98,6 +104,7 @@ public static class InventoryService
         }
 
         await GroupService.RefreshClientAsync(db, client.Id, ct);
+        await Security.ComplianceService.EvaluateAsync(db, client.Id, ct);
     }
 
     /// <summary>A MAC address as MatHub keeps it: lower case with colons (<c>00:1a:2b:3c:4d:5e</c>); null when it is none.</summary>

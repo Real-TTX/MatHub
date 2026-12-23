@@ -78,6 +78,15 @@ public sealed class User : SoftEntity
     /// <summary>standard, paper, contrast or oled.</summary>
     public string Scheme { get; set; } = "standard";
 
+    /// <summary>The secret of the authenticator app, encrypted (DataProtection); null = no second factor.</summary>
+    public string? TotpSecretProtected { get; set; }
+
+    /// <summary>The SHA-256 (hex) of the recovery codes that were not used yet, comma separated.</summary>
+    public string? RecoveryCodes { get; set; }
+
+    /// <summary>The time step of the last code that was accepted: a code works once.</summary>
+    public long TotpLastStep { get; set; }
+
     /// <summary>The person of MatIdentity (the claim <c>sub</c>) this account is linked with; null = a local account only.</summary>
     public string? ExternalSubject { get; set; }
 }
@@ -227,6 +236,47 @@ public sealed class Client : SoftEntity
     public string? Inventory { get; set; }
 
     public long? EnrollmentKeyId { get; set; }
+
+    // ---- protection and updates (Services/Security) ----
+
+    /// <summary>The state of the protection as JSON (<c>SecurityInfo</c> of the protocol); null = not reported yet.</summary>
+    public string? Security { get; set; }
+
+    /// <summary>Updates of Windows that are missing (without the declined ones), and those of them for security.</summary>
+    public int PatchesMissing { get; set; }
+
+    public int PatchesSecurity { get; set; }
+
+    public DateTime? LastPatchScanDate { get; set; }
+
+    public string? PatchScanError { get; set; }
+
+    /// <summary>Set to ask the agent for a search of the updates with its next call.</summary>
+    public bool PatchScanRequested { get; set; }
+
+    /// <summary>Since when Windows waits for a restart; null = it does not.</summary>
+    public DateTime? RebootPendingSince { get; set; }
+
+    /// <summary>The failed compliance rules: how many, and the worst severity (0 = none).</summary>
+    public int Findings { get; set; }
+
+    public RuleSeverity WorstFinding { get; set; }
+
+    // ---- the device as property (kept by hand) ----
+
+    public string? InventoryNumber { get; set; }
+
+    public string? AssignedTo { get; set; }
+
+    public string? Location { get; set; }
+
+    public string? CostCenter { get; set; }
+
+    public string? Supplier { get; set; }
+
+    public DateOnly? PurchaseDate { get; set; }
+
+    public DateOnly? WarrantyDate { get; set; }
 }
 
 /// <summary>A program installed on a client (from the registry, and from winget with an available update).</summary>
@@ -267,6 +317,9 @@ public enum GroupRuleField
     Model = 5,
     IpAddress = 6,
     Tag = 7,
+    Location = 8,
+    CostCenter = 9,
+    Software = 10,
 }
 
 public enum GroupRuleOperator
@@ -645,6 +698,12 @@ public enum JobKind
 
     /// <summary>A sequence: several steps one after the other (scripts, packages, restarts), each handed to the agent when the one before is done.</summary>
     Sequence = 7,
+
+    /// <summary>Installs approved updates of Windows.</summary>
+    PatchInstall = 8,
+
+    /// <summary>Restarts after updates, asking the person at the computer.</summary>
+    PatchRestart = 9,
 }
 
 /// <summary>Work for clients: a script, an install, an update. Every client gets a <see cref="JobRun"/>; the job keeps what ran (a copy, so a later edit changes nothing).</summary>
@@ -1008,4 +1067,22 @@ public sealed class SystemSetting : Entity
     /// (<c>${next-server}</c>) with the port of MatHub.
     /// </summary>
     public string? BootUrl { get; set; }
+
+    /// <summary>How often the agents ask Windows Update what is missing (hours).</summary>
+    public int PatchScanHours { get; set; } = 12;
+
+    /// <summary>Everybody with a local password has to use a second factor.</summary>
+    public bool RequireTwoFactor { get; set; }
+
+    /// <summary>Who gets the alerts (mail addresses, comma separated; only with a mail server).</summary>
+    public string? AlertRecipients { get; set; }
+
+    /// <summary>An address that gets the alerts as JSON (POST), e.g. an incoming webhook of a chat.</summary>
+    public string? AlertWebhook { get; set; }
+
+    /// <summary>Alerts for failed jobs too, not only for compliance rules.</summary>
+    public bool AlertFailedJobs { get; set; }
+
+    /// <summary>The address that opens a remote session of a client ({name}, {ip}, {serial} are replaced); empty = no button.</summary>
+    public string? RemoteUrl { get; set; }
 }

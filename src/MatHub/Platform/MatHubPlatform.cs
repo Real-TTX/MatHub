@@ -147,6 +147,15 @@ public sealed class MatHubPlatform(InstanceService instance, AgentFiles agent, I
         o.Permission(Permission.JobsManage, T("Aufträge abbrechen", "Cancel jobs"), null, operate);
         o.Permission(Permission.RolloutView, T("Rollout ansehen", "View rollout"), null, view);
         o.Permission(Permission.RolloutManage, T("Rollout verwalten", "Manage rollout"), null, all);
+        o.Permission(Permission.ClientsRemote, T("Live auf Clients zugreifen", "Live access to clients"), T("Prozesse, Dienste, Ereignisse und Befehle als SYSTEM.", "Processes, services, events and commands as SYSTEM."), all);
+        o.Permission(Permission.PatchesView, T("Windows-Updates ansehen", "View Windows updates"), null, view);
+        o.Permission(Permission.PatchesManage, T("Windows-Updates verwalten", "Manage Windows updates"), T("Freigaben, Ringe, Wartungsfenster.", "Approvals, rings, maintenance windows."), all);
+        o.Permission(Permission.ComplianceView, T("Compliance ansehen", "View compliance"), null, view);
+        o.Permission(Permission.ComplianceManage, T("Compliance-Regeln verwalten", "Manage compliance rules"), null, all);
+        o.Permission(Permission.LicensesView, T("Lizenzen ansehen", "View licences"), null, view);
+        o.Permission(Permission.LicensesManage, T("Lizenzen verwalten", "Manage licences"), null, all);
+        o.Permission(Permission.ReportsView, T("Berichte ansehen", "View reports"), null, view);
+        o.Permission(Permission.ReportsManage, T("Berichte verwalten", "Manage reports"), null, all);
         o.Permission(Permission.KioskManage, T("Kiosk verwalten", "Manage the kiosk"), T("Was die Benutzer an ihren Computern selbst starten.", "What people start at their computers themselves."), all);
     }
 

@@ -334,7 +334,7 @@ public sealed class UiBroker(AgentClient client, AgentSignal signal, ILogger<UiB
     }
 
     /// <summary>A dialog of a script: nobody signed in (no kiosk asked lately) answers "nobody"; a notice does not wait; else the answer, or "timeout".</summary>
-    private async Task<UiReply> AskAsync(UiDialog dialog, bool wait, CancellationToken ct)
+    public async Task<UiReply> AskAsync(UiDialog dialog, bool wait, CancellationToken ct)
     {
         if (!UiAround)
         {

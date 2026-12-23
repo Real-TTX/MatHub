@@ -46,6 +46,7 @@ builder.Services.AddSingleton<PasswordService>();
 builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddScoped<SessionService>();
 builder.Services.AddScoped<AccountService>();
+builder.Services.AddScoped<TwoFactorService>();
 builder.Services.AddScoped<ExternalSignInService>();
 builder.Services.AddScoped<MatHub.Services.Auth.AccountDataService>();
 builder.Services.AddScoped<MenuService>();
@@ -70,6 +71,8 @@ builder.Services.AddSingleton<MatHub.Services.Scripts.ScriptFileStore>();
 builder.Services.AddSingleton<NetbootFiles>();
 builder.Services.AddSingleton<TftpServerInfo>();
 builder.Services.AddHostedService<PlannerService>();
+builder.Services.AddHostedService<MatHub.Services.Security.ManagementService>();
+builder.Services.AddHttpClient("alerts", c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHostedService<TftpServer>();
 
 // Installers and boot images are large: no limit of the request body for the upload handlers (they say so themselves), and none for the multipart form.
@@ -216,6 +219,7 @@ app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseRequestLocalization();
+app.UseMiddleware<TwoFactorGate>();
 app.UseAuthorization();
 
 // The language switch (EN / DE): the cookie for the pages without an account, and the account of a signed-in person.
@@ -240,6 +244,7 @@ app.MapGet("/health", async (AppDbContext db) => await db.Database.CanConnectAsy
 app.MapAgentEndpoints();
 app.MapBootEndpoints();
 app.MapScriptEndpoints();
+app.MapLive();
 
 // the icons of the programs of the store (kept in the data volume by their SHA-256)
 app.MapGet("/store/icons/{sha}", (string sha, WingetCatalog catalog, CurrentUser me) =>

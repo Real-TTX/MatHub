@@ -47,6 +47,7 @@ public static class JobService
     {
         JobKind.Script or JobKind.Sequence => Permission.ScriptsRun,
         JobKind.PackageInstall or JobKind.PackageUninstall or JobKind.WingetUpgrade => Permission.PackagesDeploy,
+        JobKind.PatchInstall or JobKind.PatchRestart => Permission.PatchesManage,
         _ => Permission.ClientsManage,
     };
 
@@ -181,6 +182,11 @@ public static class JobService
         }
 
         await db.SaveChangesAsync(ct);
+        if (job.NotBeforeDate is null)
+        {
+            Agent.AgentLine.Wake(clients);
+        }
+
         return Outcome<Job>.Success(job);
     }
 
@@ -232,6 +238,7 @@ public static class JobService
         {
             "script" => q.Where(j => j.Kind == JobKind.Script || j.Kind == JobKind.Sequence),
             "package" => q.Where(j => j.Kind == JobKind.PackageInstall || j.Kind == JobKind.PackageUninstall || j.Kind == JobKind.WingetUpgrade),
+            "patch" => q.Where(j => j.Kind == JobKind.PatchInstall || j.Kind == JobKind.PatchRestart),
             "system" => q.Where(j => j.Kind == JobKind.Inventory || j.Kind == JobKind.Restart),
             _ => q,
         };
@@ -385,6 +392,7 @@ public static class JobService
         db.Jobs.Add(job);
         ActivityLog.Add(db, actor, "job", "retry", job.Name, Ui.ClientCount(clients.Count));
         await db.SaveChangesAsync(ct);
+        Agent.AgentLine.Wake(clients);
         return Outcome<Job>.Success(job);
     }
 
@@ -402,9 +410,15 @@ public static class JobService
     public static async Task<IReadOnlyList<AgentJob>> TakeAsync(AppDbContext db, long clientId, int max, CancellationToken ct = default, IDataProtectionProvider? protection = null)
     {
         var now = DateTime.UtcNow;
-        var runs = await db.JobRuns.Include(r => r.Job)
-            .Where(r => r.ClientId == clientId && r.Status == RunStatus.Queued && (r.Job!.NotBeforeDate == null || r.Job.NotBeforeDate <= now))
-            .OrderBy(r => r.Id).Take(max).ToListAsync(ct);
+        var due = db.JobRuns.Include(r => r.Job).Where(r => r.ClientId == clientId && r.Status == RunStatus.Queued && (r.Job!.NotBeforeDate == null || r.Job.NotBeforeDate <= now));
+        if (await Security.MaintenanceWindows.ClosedAsync(db, clientId, now, ct))
+        {
+            // outside the maintenance windows only what a person started; a sequence that began goes on
+            var automatic = Security.MaintenanceWindows.Automatic;
+            due = due.Where(r => !automatic.Contains(r.Job!.Origin) || r.Step > 0);
+        }
+
+        var runs = await due.OrderBy(r => r.Id).Take(max).ToListAsync(ct);
         DateTime? boot = null;
         if (runs.Any(r => r.WaitBootDate is not null))
         {
@@ -576,6 +590,12 @@ public static class JobService
         }
 
         await db.SaveChangesAsync(ct);
+
+        if (run.Job!.Kind == JobKind.PatchInstall)
+        {
+            // the agent brings a new scan by itself after an installation; this makes sure of it
+            await db.Clients.Where(c => c.Id == clientId).ExecuteUpdateAsync(s => s.SetProperty(c => c.PatchScanRequested, true), ct);
+        }
 
         // what is installed changed: the next call of the agent brings an inventory (the planner waits for it)
         if (run.Job!.Kind is JobKind.PackageInstall or JobKind.PackageUninstall or JobKind.WingetUpgrade or JobKind.Script or JobKind.Sequence)

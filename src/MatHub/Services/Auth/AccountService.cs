@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MatHub.Services;
 
-public sealed record SignInResult(User? User, string? Error);
+/// <param name="CodeNeeded">The password was right, the person is not signed in before the code of their app is.</param>
+public sealed record SignInResult(User? User, string? Error, bool CodeNeeded = false);
 
 /// <summary>A message for one field of a form.</summary>
 public sealed record FieldError(string Field, string Message);
@@ -105,6 +106,12 @@ public sealed class AccountService(AppDbContext db, PasswordService passwords)
         if (!user.IsActive)
         {
             return new SignInResult(null, Text.T("Account.Login.Inactive"));
+        }
+
+        if (user.TotpSecretProtected is not null)
+        {
+            // half a sign-in: the counter of wrong tries stays until the code is right (TwoFactorService), else a known password would reset it between two guesses
+            return new SignInResult(user, null, CodeNeeded: true);
         }
 
         user.FailedLogins = 0;

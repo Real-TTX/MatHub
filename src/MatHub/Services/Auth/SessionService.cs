@@ -156,7 +156,7 @@ public sealed class SessionService(AppDbContext db, IMemoryCache cache)
         {
             var row = await db.Sessions.AsNoTracking()
                 .Where(s => s.Token == token)
-                .Select(s => new { s.Id, s.IsRevoked, s.ExpiresDate, s.LastSeenDate, s.User })
+                .Select(s => new { s.Id, s.IsRevoked, s.ExpiresDate, s.LastSeenDate, s.User, External = s.IdentityToken != null || s.IdentitySessionId != null })
                 .FirstOrDefaultAsync();
             if (row is null || row.IsRevoked || row.User is null || !row.User.IsActive)
             {
@@ -164,7 +164,8 @@ public sealed class SessionService(AppDbContext db, IMemoryCache cache)
             }
 
             var remember = row.ExpiresDate - row.LastSeenDate > ShortSession + TimeSpan.FromMinutes(1);
-            cached = new Cached(await SnapshotAsync(db, row.User), row.Id, row.ExpiresDate, row.LastSeenDate, remember);
+            var due = !row.External && row.User.TotpSecretProtected is null && await db.SystemSettings.AnyAsync(s => s.RequireTwoFactor);
+            cached = new Cached(await SnapshotAsync(db, row.User) with { TwoFactorDue = due }, row.Id, row.ExpiresDate, row.LastSeenDate, remember);
             cache.Set(key, cached, TimeSpan.FromSeconds(20));
         }
 

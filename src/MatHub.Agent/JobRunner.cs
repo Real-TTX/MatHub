@@ -9,7 +9,7 @@ namespace MatHub.Agent;
 /// the agent (only SYSTEM and the administrators may read it) and deleted afterwards. A job ends with its exit code; 0 counts as done (installers: also 3010
 /// and 1641, "restart needed"; winget: also "nothing to do").
 /// </summary>
-public sealed class JobRunner(AgentClient client, ILogger<JobRunner> logger)
+public sealed class JobRunner(AgentClient client, UiBroker broker, ILogger<JobRunner> logger)
 {
     private static readonly int[] InstallerOk = [0, 3010, 1641];
 
@@ -47,6 +47,8 @@ public sealed class JobRunner(AgentClient client, ILogger<JobRunner> logger)
                 JobKinds.Command => Result(await ProcessRunner.RunRawAsync(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /s /c \"" + Need(job.Arguments) + "\"", timeout, ct), InstallerOk),
                 JobKinds.Inventory => await InventoryAsync(ct),
                 JobKinds.Restart => Result(await ProcessRunner.RunAsync(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), ["/r", "/t", "60", "/c", "MatHub restarts this computer in one minute."], timeout, ct), [0]),
+                JobKinds.PatchInstall => await PatchesAsync(Need(job.Arguments), timeout, ct),
+                JobKinds.RestartAsk => await RestartAskAsync(job.Arguments == "force", timeout, ct),
                 _ => new RunResult { Succeeded = false, Output = $"This agent ({AgentInfo.Version}) does not know the job \"{job.Kind}\". An update of the agent may help." },
             };
         }
@@ -55,6 +57,38 @@ public sealed class JobRunner(AgentClient client, ILogger<JobRunner> logger)
             logger.LogWarning(ex, "Job {RunId} failed", job.RunId);
             return new RunResult { Succeeded = false, Output = "MatHub agent: " + ex.Message };
         }
+    }
+
+    /// <summary>Installs the updates and tells the server right away what is missing now.</summary>
+    private async Task<RunResult> PatchesAsync(string ids, TimeSpan timeout, CancellationToken ct)
+    {
+        var result = Result(await WindowsUpdate.InstallAsync(ids, timeout, ct), InstallerOk);
+        await client.SendPatchesAsync(await WindowsUpdate.ScanAsync(ct), ct);
+        return result;
+    }
+
+    /// <summary>
+    /// The restart after updates. Somebody is signed in and may put it off: exit code 1, the server asks again later. When they cannot be asked (the tray does not
+    /// run) it is put off too: nobody loses work without a word. Nobody signed in: at once.
+    /// </summary>
+    private async Task<RunResult> RestartAskAsync(bool force, TimeSpan timeout, CancellationToken ct)
+    {
+        var notice = 60;
+        if (force)
+        {
+            notice = Protection.SomebodySignedIn() ? 900 : 60;
+        }
+        else if (Protection.SomebodySignedIn())
+        {
+            var reply = await broker.AskAsync(new UiDialog { Kind = UiKinds.Question, Title = Ui.UiText.T("RestartTitle"), Text = Ui.UiText.T("RestartQuestion"), TimeoutSeconds = 600 }, wait: true, ct);
+            if (reply.Answer != "yes")
+            {
+                return new RunResult { Succeeded = true, ExitCode = JobKinds.RestartPostponed, Output = $"The restart was put off ({reply.Answer})." };
+            }
+        }
+
+        return Result(await ProcessRunner.RunAsync(Path.Combine(Environment.SystemDirectory, "shutdown.exe"),
+            ["/r", "/t", notice.ToString(System.Globalization.CultureInfo.InvariantCulture), "/c", string.Format(System.Globalization.CultureInfo.InvariantCulture, Ui.UiText.T("RestartNotice"), notice / 60)], timeout, ct), [0]);
     }
 
     /// <summary>winget: exactly the version and the platform of the job.</summary>

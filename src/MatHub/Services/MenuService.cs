@@ -17,6 +17,12 @@ public sealed class MenuModel
     public int OpenRuns { get; init; }
 
     public int RolloutsOpen { get; init; }
+
+    /// <summary>Updates of Windows for security that wait for a decision.</summary>
+    public int PatchesOpen { get; init; }
+
+    /// <summary>Clients with a critical finding.</summary>
+    public int Critical { get; init; }
 }
 
 /// <summary>One menu of the switcher at the foot of the menu.</summary>
@@ -76,6 +82,11 @@ public sealed class MenuService(AppDbContext db, CurrentUser me)
             RolloutsOpen = actor.Can(Permission.RolloutView)
                 ? await db.RolloutTasks.CountAsync(t => t.Status == RolloutStatus.Waiting || t.Status == RolloutStatus.Installing)
                 : 0,
+            PatchesOpen = actor.Can(Permission.PatchesView)
+                ? await db.Patches.CountAsync(p => p.Approval == PatchApproval.Open && (p.Class == Protocol.PatchClasses.Security || p.Class == Protocol.PatchClasses.Critical)
+                    && db.ClientPatches.Any(x => x.PatchId == p.Id && x.State != PatchState.Installed && clients.Any(c => c.Id == x.ClientId)))
+                : 0,
+            Critical = actor.Can(Permission.ComplianceView) ? await clients.CountAsync(c => c.Status == ClientStatus.Active && c.WorstFinding == RuleSeverity.Critical) : 0,
         };
         return _model;
     }
