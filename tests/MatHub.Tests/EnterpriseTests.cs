@@ -199,6 +199,22 @@ public sealed class EnterpriseTests
 
     private static PatchInfo Info(string id, string kind) => new() { UpdateId = Guid1(id), Title = "Update " + id, Kb = "KB" + id, Class = kind, Severity = kind == PatchClasses.Security ? "critical" : null };
 
+    [Fact]
+    public void An_approval_waits_for_the_ring_but_never_makes_an_update_later()
+    {
+        var now = DateTime.UtcNow;
+        var ring = new PatchRing { AutoClasses = PatchClasses.Security, DelayDays = 3 };
+        Patch Of(string kind, PatchApproval approval, int seen, int? decided) => new() { Class = kind, Approval = approval, CreateDate = now.AddDays(-seen), DecidedDate = decided is { } d ? now.AddDays(-d) : null };
+
+        Assert.False(PatchService.Allows(ring, Of(PatchClasses.Security, PatchApproval.Open, 2, null), now));
+        Assert.True(PatchService.Allows(ring, Of(PatchClasses.Security, PatchApproval.Open, 4, null), now));
+        Assert.True(PatchService.Allows(ring, Of(PatchClasses.Security, PatchApproval.Approved, 4, 0), now));
+        Assert.False(PatchService.Allows(ring, Of(PatchClasses.Driver, PatchApproval.Open, 40, null), now));
+        Assert.False(PatchService.Allows(ring, Of(PatchClasses.Driver, PatchApproval.Approved, 40, 1), now));
+        Assert.True(PatchService.Allows(ring, Of(PatchClasses.Driver, PatchApproval.Approved, 40, 4), now));
+        Assert.False(PatchService.Allows(ring, Of(PatchClasses.Security, PatchApproval.Declined, 40, 40), now));
+    }
+
     [DbFact]
     public async Task An_update_goes_from_the_report_over_the_ring_to_a_job()
     {
@@ -219,6 +235,7 @@ public sealed class EnterpriseTests
         Assert.Equal(1, (await PatchService.DecideAsync(t.Db, Admin, [patches[Guid1("1")]], PatchApproval.Declined)).Value);
         Assert.Equal(1, (await PatchService.DecideAsync(t.Db, Admin, [patches[Guid1("2")]], PatchApproval.Approved)).Value);
         await t.Db.Patches.ExecuteUpdateAsync(s => s.SetProperty(p => p.CreateDate, DateTime.UtcNow.AddDays(-5)));
+        await t.Db.Patches.Where(p => p.DecidedDate != null).ExecuteUpdateAsync(s => s.SetProperty(p => p.DecidedDate, DateTime.UtcNow.AddDays(-4)));
         t.Db.ChangeTracker.Clear();
         Assert.True(await PatchService.PlanAsync(t.Db) > 0);
         Assert.Equal(0, await PatchService.PlanAsync(t.Db));
@@ -298,12 +315,12 @@ public sealed class EnterpriseTests
             new ClientSoftware { ClientId = b.Id, Name = "Contoso CAD 2026", Version = "1" });
         await t.Db.SaveChangesAsync();
         var protection = new EphemeralDataProtectionProvider();
-        var saved = await LicenseService.SaveAsync(t.Db, Admin, protection, null, new LicenseForm("Contoso CAD", null, "Contoso CAD", 1, null, null, 99.5m, null, "AAAA-BBBB", false, null));
+        var saved = await LicenseService.SaveAsync(t.Db, Admin, protection, null, new LicenseForm("Contoso CAD", null, "Contoso CAD", 1, null, null, 99.5m, null, "KEY-1234-5678", false, null));
         Assert.True(saved.Ok, saved.Error);
-        Assert.DoesNotContain("AAAA", saved.Value!.KeyProtected, StringComparison.Ordinal);
+        Assert.DoesNotContain("KEY-1234", saved.Value!.KeyProtected, StringComparison.Ordinal);
         var row = Assert.Single((await LicenseService.ListAsync(t.Db, Admin))!);
         Assert.Equal((2, true), (row.Used, row.Over));
-        Assert.Equal("AAAA-BBBB", (await LicenseService.RevealAsync(t.Db, Admin, protection, saved.Value.Id)).Value);
+        Assert.Equal("KEY-1234-5678", (await LicenseService.RevealAsync(t.Db, Admin, protection, saved.Value.Id)).Value);
 
         var viewer = new Actor(2, false, new HashSet<string> { Permission.LicensesView }, true, []);
         Assert.NotNull(await LicenseService.ListAsync(t.Db, viewer));

@@ -167,7 +167,7 @@
   "Rings.Days": { "en": "{0} days", "de": "{0} Tage" },
   "Rings.Days.One": { "en": "{0} day", "de": "{0} Tag" },
   "Rings.DelayDays": { "en": "Delay in days", "de": "Verzögerung in Tagen" },
-  "Rings.DelayDays.Hint": { "en": "Counted from the day the update turned up.", "de": "Ab dem Tag, an dem das Update aufgetaucht ist." },
+  "Rings.DelayDays.Hint": { "en": "From the day the update turned up, or from your approval.", "de": "Ab dem Tag, an dem das Update aufgetaucht ist, oder ab deiner Freigabe." },
   "Rings.Reboot": { "en": "Restart", "de": "Neustart" },
   "Rings.Reboot.Never": { "en": "Never", "de": "Nie" },
   "Rings.Reboot.Never.Hint": { "en": "The client restarts when somebody does it.", "de": "Der Client startet neu, wenn es jemand tut." },

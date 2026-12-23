@@ -233,14 +233,14 @@ public static class PatchService
     public static PatchRing? RingOf(IEnumerable<PatchRing> rings, IReadOnlyCollection<long> groups)
         => rings.Where(r => r.IsActive).OrderBy(r => r.SortOrder).ThenBy(r => r.Id).FirstOrDefault(r => r.GroupIds.Count == 0 || r.GroupIds.Any(groups.Contains));
 
-    /// <summary>Whether a ring installs an update now: approved, or of a class the ring takes by itself, and the delay of the ring is over.</summary>
+    /// <summary>
+    /// Whether a ring installs an update now. A class the ring takes by itself: its delay after the update turned up. An approved one: its delay after the approval, so the rings stay one after
+    /// the other – but an approval never makes an update later than it would have been without it.
+    /// </summary>
     public static bool Allows(PatchRing ring, Patch patch, DateTime now)
-        => patch.Approval switch
-        {
-            PatchApproval.Declined => false,
-            PatchApproval.Approved => (patch.DecidedDate ?? patch.CreateDate).AddDays(ring.DelayDays) <= now,
-            _ => ring.AutoClasses.Split(',').Contains(patch.Class) && patch.CreateDate.AddDays(ring.DelayDays) <= now,
-        };
+        => patch.Approval != PatchApproval.Declined
+            && ((ring.AutoClasses.Split(',').Contains(patch.Class) && patch.CreateDate.AddDays(ring.DelayDays) <= now)
+                || (patch.Approval == PatchApproval.Approved && (patch.DecidedDate ?? patch.CreateDate).AddDays(ring.DelayDays) <= now));
 
     /// <summary>Whether Windows leaves the updates of a client to MatHub.</summary>
     public static async Task<bool> ManagesAsync(AppDbContext db, long clientId, CancellationToken ct = default)
