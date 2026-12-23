@@ -76,7 +76,7 @@ const pages = await check('First account, three scripts and a sequence with a re
 
 const ready = pages && await check('Windows 11 installs itself, a normal user is signed in', async () => {
   const start = Date.now();
-  await vm.start(iso);
+  await vm.start({ iso });
   let pictures = 0;
   await until('Windows', 75 * 60, async () => {
     if (vm.gone) throw new Error(vm.gone);

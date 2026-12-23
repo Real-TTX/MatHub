@@ -15,6 +15,10 @@ on:
         description: 'Only test the agent on a Windows 11 that really restarts (a virtual machine with the evaluation version of Microsoft, hours) – builds no image'
         type: boolean
         default: false
+      pxe:
+        description: 'Only test the network boot (PXE): empty virtual computers install Windows 11 and Debian over MatHub – pushes no image'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -161,8 +165,50 @@ jobs:
           path: windows-out
           retention-days: 7
 
+  # The network boot for real: tests/windows/pxe.sh (the network, the share, MatHub in its container) and pxe.mjs (by hand only: gh workflow run build.yml --ref <branch> -f pxe=true)
+  pxe:
+    if: github.event_name == 'workflow_dispatch' && inputs.pxe
+    runs-on: ubuntu-24.04 # the browser of Playwright does not know 26.04 yet
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [windows, linux]
+    env:
+      MATHUB_OUT: ${{ github.workspace }}/windows-out
+    steps:
+      - uses: actions/checkout@v4
+      - name: Network, share and MatHub
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          df -h / /mnt
+          space=$(df --output=avail,target / /mnt | tail -n +2 | sort -rn | head -1 | awk '{print $2}')
+          vm="${space%/}/mathub-vm"; sudo mkdir -p "$vm"; sudo chown "$USER" "$vm"; echo "VM=$vm" >> "$GITHUB_ENV"
+          bash tests/windows/pxe.sh ${{ matrix.part }} "$vm"
+
+      - name: Test
+        run: node tests/windows/pxe.mjs ${{ matrix.part }} "$VM"
+
+      - name: What the server, DHCP and the share say
+        if: always()
+        run: |
+          mkdir -p windows-out
+          docker compose logs --no-color > windows-out/mathub.log 2>&1 || true
+          sudo cp /tmp/dnsmasq.log windows-out/ 2>/dev/null || true
+          sudo cat /var/log/samba/log.smbd > windows-out/samba.log 2>/dev/null || true
+          grep -E 'TFTP|/boot/' windows-out/mathub.log | tail -40 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pxe-${{ matrix.part }}
+          path: windows-out
+          retention-days: 7
+
   build:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.windows || inputs.vm)) }}
+    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.windows || inputs.vm || inputs.pxe)) }}
     runs-on: ubuntu-latest
 
     # the tests of the business layer run against a real PostgreSQL (each test creates and drops a database of its own)

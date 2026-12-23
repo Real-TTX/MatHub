@@ -51,6 +51,18 @@ public sealed class BootTests
     }
 
     [Fact]
+    public void Without_the_agent_the_computer_says_itself_that_it_is_done()
+    {
+        var (task, profile) = Sample();
+        profile.InstallAgent = false;
+        XNamespace u = "urn:schemas-microsoft-com:unattend";
+        var command = XDocument.Parse(BootService.Unattend(task, profile, true, "http://hub:4910", Protection)).Descendants(u + "RunSynchronousCommand").Single().Element(u + "Path")!.Value;
+        Assert.Contains("http://hub:4910/boot/task/8f14e45f-ceea-467a-9a07-1a3c1f5e2b11/done", command);
+        Assert.True(BootService.DoneCommand(task, "https://mathub.example-company.com:4910").Length <= 259);
+        Assert.EndsWith("/boot/task/8f14e45f-ceea-467a-9a07-1a3c1f5e2b11/done", BootService.Fill("{done}", task, profile, "http://hub", Protection));
+    }
+
+    [Fact]
     public void The_agent_command_of_the_specialize_pass_fits_into_259_characters()
     {
         var (task, _) = Sample();

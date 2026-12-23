@@ -992,7 +992,7 @@ public enum RolloutStatus
     /// <summary>It booted the installer; the next boots go to the disk.</summary>
     Installing = 2,
 
-    /// <summary>The agent of the new installation enrolled.</summary>
+    /// <summary>The agent of the new installation enrolled, or its installer said that it is done.</summary>
     Completed = 3,
 
     Cancelled = 4,

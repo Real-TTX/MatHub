@@ -180,6 +180,22 @@ public static class BootService
         }
     }
 
+    /// <summary>The installer of a running task says that it is done (with the agent, its enrollment says so). False: no such task is being installed.</summary>
+    public static async Task<bool> CompleteAsync(AppDbContext db, Guid token, CancellationToken ct = default)
+    {
+        var task = await db.RolloutTasks.FirstOrDefaultAsync(t => t.Token == token && t.Status == RolloutStatus.Installing, ct);
+        if (task is null)
+        {
+            return false;
+        }
+
+        task.Status = RolloutStatus.Completed;
+        task.CompletedDate = DateTime.UtcNow;
+        ActivityLog.Add(db, Access.Actor.System, "rollout", "complete", task.HostName, task.MacAddress);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
     private static (string Content, string Type)? TaskFile(RolloutTask task, RolloutProfile profile, IDataProtectionProvider protection, string file, string? platform, string serverUrl)
         => file switch
         {
@@ -272,20 +288,20 @@ public static class BootService
                             </ModifyPartitions>
               """;
         var key = string.IsNullOrWhiteSpace(profile.ProductKey) ? string.Empty : $"<ProductKey><Key>{X(profile.ProductKey)}</Key><WillShowUI>OnError</WillShowUI></ProductKey>";
-        var agent = profile.InstallAgent
-            ? $"""
+        // the agent, or only the word that this computer is done
+        var (what, command) = profile.InstallAgent ? ("MatHub agent", AgentCommand(task, serverUrl)) : ("MatHub: done", DoneCommand(task, serverUrl));
+        var agent = $"""
 
                   <component name="Microsoft-Windows-Deployment" {Component}>
                     <RunSynchronous>
                       <RunSynchronousCommand wcm:action="add">
                         <Order>1</Order>
-                        <Description>MatHub agent</Description>
-                        <Path>{X(AgentCommand(task, serverUrl))}</Path>
+                        <Description>{what}</Description>
+                        <Path>{X(command)}</Path>
                       </RunSynchronousCommand>
                     </RunSynchronous>
                   </component>
-              """
-            : string.Empty;
+              """;
         return $"""
             <?xml version="1.0" encoding="utf-8"?>
             <!-- Written by MatHub for {X(task.HostName)} ({X(task.MacAddress)}). -->
@@ -351,6 +367,10 @@ public static class BootService
     public static string AgentCommand(RolloutTask task, string serverUrl)
         => $"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"for($i=0;$i -lt 60;$i++){{try{{irm '{serverUrl}/boot/task/{task.Token}/agent.ps1'|iex;break}}catch{{sleep 10}}}}\"";
 
+    /// <summary>Without the agent: the computer says in the specialize pass that Windows is on its disk.</summary>
+    public static string DoneCommand(RolloutTask task, string serverUrl)
+        => $"powershell.exe -NoProfile -Command \"for($i=0;$i -lt 12;$i++){{try{{irm '{serverUrl}/boot/task/{task.Token}/done';break}}catch{{sleep 10}}}}\"";
+
     /// <summary>The placeholders of answer files, kernel arguments and iPXE scripts.</summary>
     public static string Fill(string text, RolloutTask task, RolloutProfile profile, string serverUrl, IDataProtectionProvider protection, bool xml = false)
     {
@@ -361,6 +381,7 @@ public static class BootService
             ["server"] = () => serverUrl,
             ["token"] = () => task.Token.ToString(),
             ["answer"] = () => $"{serverUrl}/boot/task/{task.Token}/answer",
+            ["done"] = () => $"{serverUrl}/boot/task/{task.Token}/done",
             ["locale"] = () => profile.Locale,
             ["timezone"] = () => profile.TimeZone,
             ["imageindex"] = () => profile.ImageIndex.ToString(CultureInfo.InvariantCulture),

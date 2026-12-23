@@ -125,7 +125,7 @@ The protocol is one source file for both sides: [`src/MatHub.Shared/AgentProtoco
 2. **Boot image**: Windows PE from the Windows ISO (`sources\boot.wim`, `boot\bcd` as `BCD`, `boot\boot.sdi`).
 3. **Profile**: the share with the contents of the ISO (`setup.exe`), the edition, language, time zone, the administrator's password, the group of the new client.
 4. **Task**: MAC address + computer name + profile. At the next network boot the computer installs itself; the next boots go to its disk, and the task is
-   done when the agent of the new installation enrolls.
+   done when the agent of the new installation enrolls – or when the installer opens `{done}` (Linux: `wget -O- {done}` at the end of the answer file).
 
 **Rollout → Setting up** shows what the network needs and whether the TFTP server listens. Use an account for the share that may only read it.
 

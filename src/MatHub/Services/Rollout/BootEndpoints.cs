@@ -36,6 +36,10 @@ public static class BootEndpoints
                 : Results.NotFound();
         });
 
+        // the installer says that it is done ({done} in an answer file): Linux and Windows without the agent
+        boot.MapGet("/task/{token:guid}/done", async (Guid token, AppDbContext db, CancellationToken ct) =>
+            await BootService.CompleteAsync(db, token, ct) ? Results.Text("ok\n", "text/plain") : Results.NotFound());
+
         boot.MapGet("/task/{token:guid}/{file}", async (Guid token, string file, HttpRequest request, AppDbContext db, IDataProtectionProvider protection, InstanceService instance, CancellationToken ct) =>
         {
             var baseUrl = await BootBaseAsync(db, request, ct);

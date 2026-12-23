@@ -1,4 +1,4 @@
-// A Windows of its own in QEMU: it survives its restarts, unlike the runners of GitHub. The screen, the keys and the count of the restarts come from QEMU (QMP), scripts
+// A computer of its own in QEMU, set up from an ISO or over the network: it survives its restarts, unlike the runners of GitHub. The screen, the keys and the count of the restarts come from QEMU (QMP), scripts
 // run through the channel of vm/cd/root/vm/channel.ps1, as SYSTEM or as the person who is signed in.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -20,25 +20,31 @@ export class Machine {
     this.out = out;
   }
 
-  async start(iso) {
+  /** From the setup of Windows (iso), or an empty computer that boots from the network (tap: the device of the host, mac; bios: without UEFI). */
+  async start({ iso, tap, mac, bios }) {
     const at = name => path.join(this.folder, name);
     this.iso = iso;
     execFileSync('qemu-img', ['create', '-q', '-f', 'qcow2', at('disk.qcow2'), '80G']);
-    fs.copyFileSync('/usr/share/OVMF/OVMF_VARS_4M.fd', at('vars.fd'));
-    execFileSync('genisoimage', ['-quiet', '-J', '-r', '-V', 'ANSWER', '-o', at('answer.iso'), new URL('vm/cd', import.meta.url).pathname]);
-
-    http.createServer((request, response) => this.#channel(request, response)).listen(4918, '0.0.0.0');
+    if (!bios) fs.copyFileSync('/usr/share/OVMF/OVMF_VARS_4M.fd', at('vars.fd'));
+    if (iso) {
+      execFileSync('genisoimage', ['-quiet', '-J', '-r', '-V', 'ANSWER', '-o', at('answer.iso'), new URL('vm/cd', import.meta.url).pathname]);
+      http.createServer((request, response) => this.#channel(request, response)).listen(4918, '0.0.0.0');
+    }
 
     const log = fs.openSync(path.join(this.out, 'qemu.log'), 'a');
     this.process = spawn('qemu-system-x86_64', [
       '-name', 'windows', '-machine', 'q35,accel=kvm,smm=off,hpet=off', '-smp', '4,sockets=1,cores=4', '-m', '8192', '-rtc', 'base=utc,driftfix=slew',
       // no virtualization inside: Windows would protect itself with a third layer and crawl
       '-cpu', 'host,vmx=off,svm=off,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_runtime,hv_synic,hv_stimer',
-      '-drive', 'if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd', '-drive', `if=pflash,format=raw,file=${at('vars.fd')}`,
-      '-drive', `file=${at('disk.qcow2')},if=none,id=disk,format=qcow2,cache=unsafe,discard=unmap`, '-device', 'nvme,drive=disk,serial=mathub,bootindex=1',
-      '-drive', `file=${iso},if=none,id=setup,media=cdrom,readonly=on`, '-device', 'ide-cd,id=setupcd,drive=setup,bus=ide.0,bootindex=2',
-      '-drive', `file=${at('answer.iso')},if=none,id=answer,media=cdrom,readonly=on`, '-device', 'ide-cd,drive=answer,bus=ide.1',
-      '-netdev', 'user,id=net', '-device', 'e1000e,netdev=net,romfile=', '-device', 'qemu-xhci', '-device', 'usb-tablet', '-vga', 'std', '-display', 'none', '-monitor', 'none',
+      ...(bios ? [] : ['-drive', 'if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd', '-drive', `if=pflash,format=raw,file=${at('vars.fd')}`]),
+      '-drive', `file=${at('disk.qcow2')},if=none,id=disk,format=qcow2,cache=unsafe,discard=unmap`, '-device', 'nvme,drive=disk,serial=mathub,bootindex=2',
+      ...(iso ? [
+        '-drive', `file=${iso},if=none,id=setup,media=cdrom,readonly=on`, '-device', 'ide-cd,id=setupcd,drive=setup,bus=ide.0,bootindex=3',
+        '-drive', `file=${at('answer.iso')},if=none,id=answer,media=cdrom,readonly=on`, '-device', 'ide-cd,drive=answer,bus=ide.1',
+        '-netdev', 'user,id=net', '-device', 'e1000e,netdev=net,romfile=',
+        // the network first, as in a company that installs over it
+      ] : ['-netdev', `tap,id=net,ifname=${tap},script=no,downscript=no`, '-device', `e1000e,netdev=net,mac=${mac},bootindex=1`]),
+      '-device', 'qemu-xhci', '-device', 'usb-tablet', '-vga', 'std', '-display', 'none', '-monitor', 'none',
       '-qmp', `unix:${at('qmp')},server=on,wait=off`,
     ], { stdio: ['ignore', log, log] });
     this.process.on('exit', code => { this.gone = `QEMU ended (${code}): ${fs.readFileSync(path.join(this.out, 'qemu.log'), 'utf8').slice(-600)}`; say(this.gone); });
@@ -46,6 +52,7 @@ export class Machine {
     if (this.gone) throw new Error(this.gone);
     await this.#connect(at('qmp'));
 
+    if (!iso) return;
     // "Press any key to boot from CD or DVD": only now, afterwards the disk comes first
     for (let i = 0; i < 40; i++) { await this.qmp('send-key', { keys: [{ type: 'qcode', data: 'spc' }] }); await sleep(500); }
   }
