@@ -204,6 +204,14 @@ public sealed class LiveWorker(AgentClient client, AgentSignal signal, UiBroker 
 
         using var service = new ServiceController(name);
         var limit = TimeSpan.FromSeconds(40);
+
+        // Windows stops what depends on a service together with it, but does not start it again: a restart does
+        var depending = new List<string>();
+        if (kind == LiveKinds.RestartService && service.Status != ServiceControllerStatus.Stopped)
+        {
+            Depending(service, depending);
+        }
+
         if (kind is LiveKinds.StopService or LiveKinds.RestartService && service.Status != ServiceControllerStatus.Stopped)
         {
             service.Stop();
@@ -214,6 +222,51 @@ public sealed class LiveWorker(AgentClient client, AgentSignal signal, UiBroker 
         {
             service.Start();
             service.WaitForStatus(ServiceControllerStatus.Running, limit);
+        }
+
+        var failed = new List<string>();
+        foreach (var other in depending)
+        {
+            using var controller = new ServiceController(other);
+            try
+            {
+                if (controller.Status != ServiceControllerStatus.Running)
+                {
+                    controller.Start();
+                    controller.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(15));
+                }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or System.ServiceProcess.TimeoutException)
+            {
+                // Windows may have started it by itself meanwhile
+                controller.Refresh();
+                if (controller.Status is not (ServiceControllerStatus.Running or ServiceControllerStatus.StartPending))
+                {
+                    failed.Add(controller.DisplayName);
+                }
+            }
+        }
+
+        if (failed.Count > 0)
+        {
+            throw new InvalidOperationException("Restarted, but not running again: " + string.Join(", ", failed));
+        }
+    }
+
+    /// <summary>The running services that need this one, in the order they have to start: first those the others need.</summary>
+    private static void Depending(ServiceController service, List<string> found)
+    {
+        foreach (var other in service.DependentServices)
+        {
+            using (other)
+            {
+                if (other.Status != ServiceControllerStatus.Stopped)
+                {
+                    found.Remove(other.ServiceName);
+                    found.Add(other.ServiceName);
+                    Depending(other, found);
+                }
+            }
         }
     }
 }

@@ -96,8 +96,9 @@ public sealed class JobRunner(AgentClient client, UiBroker broker, ILogger<JobRu
             }
         }
 
+        // the reason in the event log of Windows: planned, operating system: security fix
         return Result(await ProcessRunner.RunAsync(Path.Combine(Environment.SystemDirectory, "shutdown.exe"),
-            ["/r", "/t", notice.ToString(System.Globalization.CultureInfo.InvariantCulture), "/c", string.Format(System.Globalization.CultureInfo.InvariantCulture, Ui.UiText.T("RestartNotice"), notice / 60)], timeout, ct), [0]);
+            ["/r", "/t", notice.ToString(System.Globalization.CultureInfo.InvariantCulture), "/d", "p:2:17", "/c", string.Format(System.Globalization.CultureInfo.InvariantCulture, Ui.UiText.T("RestartNotice"), notice / 60)], timeout, ct), [0]);
     }
 
     /// <summary>winget: exactly the version and the platform of the job.</summary>

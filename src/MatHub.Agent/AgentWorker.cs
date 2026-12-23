@@ -14,6 +14,7 @@ public sealed class AgentWorker(AgentConfig config, AgentClient client, JobRunne
         logger.LogInformation("MatHub agent {Version} for {Server} started.", AgentInfo.Version, config.ServerUrl);
         Updater.CleanUp();
         Setup.Refresh(logger);
+        _ = Sessions.StartTraysAsync(logger, stoppingToken);
         var wait = TimeSpan.FromSeconds(5);
         while (!stoppingToken.IsCancellationRequested)
         {

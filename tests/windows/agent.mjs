@@ -1,6 +1,6 @@
 // The agent on a real Windows that is thrown away afterwards: the job "windows-agent" of build.yml (gh workflow run build.yml --ref <branch> -f windows=true).
 // It ends processes, changes services, installs updates and restarts: NEVER run it on a computer somebody uses. It refuses to start outside of GitHub Actions.
-//   node agent.mjs live|updates      (MATHUB_URL, PG* and the folders come from the workflow)
+//   node agent.mjs live|updates|ring      (MATHUB_URL, PG* and the folders come from the workflow)
 import { chromium } from 'playwright-core';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -144,12 +144,33 @@ if (ready) {
     return JSON.stringify(s);
   });
   await check('This Windows', () => ps(`$o=Get-CimInstance Win32_OperatingSystem; "$($o.Caption) $($o.BuildNumber); session $((Get-Process -Id $PID).SessionId); explorer in: $((Get-Process explorer -ErrorAction SilentlyContinue | % SessionId) -join ','); wuauserv $((Get-Service wuauserv).Status)/$((Get-Service wuauserv).StartType)"`), { soft: true });
-  await (part === 'updates' ? updates() : liveActions());
+  await (part === 'live' ? liveActions() : updates());
 }
 
 // ---- live ---------------------------------------------------------------------------------------------------------------------------------------------
 
+// the tray of the person: which file it runs from, and whose it is
+const trays = () => ps(`Get-CimInstance Win32_Process -Filter "Name like 'mathub-agent%'" | ? CommandLine -match ' tray' | % { $o=Invoke-CimMethod $_ -MethodName GetOwner; "$($_.ProcessId) $($o.User) session $($_.SessionId) $($_.ExecutablePath)" }`, { ok: false });
+
+async function message(name) {
+  const a = await live(id, 'message', 'The printers are back.\nPlease try again.');
+  must(a.ok, JSON.stringify(a));
+  const seen = await until('the window', 20, () => windows(), 1000);
+  screen(name);
+  press('OK');
+  await sleep(1500);
+  must(!windows(), `the window is still there: ${windows()}`);
+  return `window "${seen}"`;
+}
+
 async function liveActions() {
+  await check('The symbol beside the clock is there without a new sign-in', async () => {
+    const t = await until('the tray', 30, () => trays());
+    must(!/SYSTEM/i.test(t) && t.split('\n').length === 1, t);
+    await sleep(3000);
+    await message('message-after-install');
+    return t;
+  });
   await check('The console runs as SYSTEM', async () => {
     const t = Date.now();
     const a = await live(id, 'console', 'whoami; 2 + 3');
@@ -220,14 +241,7 @@ async function liveActions() {
   await check('A message to the person at the computer', async () => {
     startTray();
     await sleep(8000);
-    const a = await live(id, 'message', 'The printers are back.\nPlease try again.');
-    must(a.ok, JSON.stringify(a));
-    const seen = await until('the window', 20, () => windows(), 1000);
-    screen('message');
-    press('OK');
-    await sleep(1500);
-    must(!windows(), `the window is still there: ${windows()}`);
-    return `window "${seen}"`;
+    return message('message');
   });
   await check('The page: ending a process with the button', async () => {
     const child = spawn('ping.exe', ['-n', '600', '127.0.0.1'], { stdio: 'ignore' });
@@ -262,7 +276,11 @@ async function liveActions() {
     must(ps(`(Get-Service 'MatHub Agent').Status`) === 'Running', 'the service does not run');
     const entry = ps(`(Get-ChildItem HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall | % { Get-ItemProperty $_.PSPath } | ? DisplayName -eq 'MatHub Agent').DisplayVersion`);
     must(version.includes(entry) || entry.includes(version.replace(/^.*?-/, '')) || entry === version, `Installed apps says ${entry}`);
-    return `${version}, Installed apps ${entry}`;
+    const t = await until('the new tray', 60, () => { const now = trays(); return now && !/\.old-/.test(now) && now; });
+    must(t.split('\n').length === 1, t);
+    await sleep(3000);
+    await message('message-after-update');
+    return `${version}, Installed apps ${entry}, tray ${t}`;
   });
   await check('Uninstall leaves nothing', async () => {
     const said = ps(`& '${installed}' uninstall --quiet --delete-data; "exit $LASTEXITCODE"`);
@@ -301,7 +319,7 @@ async function updates() {
   });
 
   if (scanned) {
-    await check('Install one update with the button of its page', async () => {
+    if (part === 'updates') await check('Install one update with the button of its page', async () => {
       const one = missing()[0];
       await page.goto(`${base}/patches/${one[0]}`);
       await submitConfirmed('form[action*="Install"] button');
@@ -329,16 +347,19 @@ async function updates() {
       sql(`update "JobRun" set "FinishedDate"="FinishedDate" - interval '7 hours'`);
       await submit('main button[type=submit].mat-btn--primary');
       await until('the policy', 120, () => noAuto() === '1', 5000);
-      if (left.length === 0) return 'policy set; nothing was left to install';
+      if (left.length === 0) { must(part !== 'ring', 'nothing was left to install'); return 'policy set; nothing was left to install'; }
       const job = await until('the run', 3000, () => { const r = lastRun(kinds.patchInstall); return r && Number(r[0]) > before && !['1', '2'].includes(r[1]) && r; }, 10000);
       say(`  run: ${job.join(' ; ')}`);
       for (const r of state()) say(`  ${r.join(' ; ')}`);
       await page.goto(`${base}/clients/${id}/patches`);
       await shot('ring');
       must(job[1] === '3', job.join(' ; '));
+      must(missing().filter(r => !['driver', 'feature'].includes(r[1])).length < left.length, 'as many are missing as before');
       return job[3].slice(-300);
     });
   }
+
+  if (part === 'ring') return;
 
   // nothing really restarts this machine: the guard takes every restart back and writes down that there was one
   const log = path.join(out, 'restarts.txt');

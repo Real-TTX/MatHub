@@ -246,7 +246,7 @@ public static class Setup
                 link.Description = "MatHub Kiosk";
                 link.WorkingDirectory = AgentInfo.InstallDirectory;
                 link.Save();
-                Say("The kiosk is in the start menu; its symbol beside the clock comes with the next sign-in.");
+                Say("The kiosk is in the start menu, its symbol beside the clock.");
             }
             else
             {
