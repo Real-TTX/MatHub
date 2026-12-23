@@ -208,7 +208,8 @@ async function updates() {
   for (let round = 1; round <= 3 && (round === 1 || missing().length > 0); round++) {
     const done = await check(`Round ${round}: the ring installs, the person says Yes, Windows restarts and is up to date`, async () => {
       const begin = Date.now();
-      const open = missing().length;
+      const open = missing().map(r => r[0]);
+      const still = () => missing().filter(r => open.includes(r[0])).map(r => r[4]).join(' | '); // what Windows offers next does not count
       const last = Number(lastRun(kinds.patchInstall)?.[0] ?? 0);
       if (round === 1) await admin.ring('Ask');
       // the pauses between two rounds are over
@@ -225,7 +226,7 @@ async function updates() {
       const took = minutes(begin);
 
       if (!client('"RebootPendingSince"')) {
-        must(missing().length < open, 'as many are missing as before');
+        must(!still(), `still missing: ${still()}`);
         return `${took}, no restart needed: ${install[3].slice(-200)}`;
       }
 
@@ -239,7 +240,7 @@ async function updates() {
       const now = await windowsBuild();
       await page.goto(`${base}/clients/${id}/patches`);
       await shot(`round-${round}`);
-      must(missing().length < open, 'as many are missing as before');
+      must(!still(), `still missing: ${still()}`);
       return `installed in ${took}; "${asked}" → Yes; ${said}; Windows ${first} → ${now}, still missing: ${missing().length}; ${await complete(`message-after-round-${round}`)}`;
     });
     if (!done) { await vm.screen(`round-${round}-failed`); break; }

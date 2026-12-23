@@ -294,7 +294,9 @@ async function updates() {
       await page.goto(`${base}/clients/${id}/patches`);
       await shot('ring');
       must(job[1] === '3', job.join(' ; '));
-      must(missing().filter(r => !['driver', 'feature'].includes(r[1])).length < left.length, 'as many are missing as before');
+      // Windows may offer the next one right away: what counts is what was missing before
+      const still = missing().filter(r => !['driver', 'feature'].includes(r[1]) && left.some(l => l[0] === r[0]));
+      must(still.length === 0, `still missing: ${still.map(r => r[4]).join(' | ')}`);
       return job[3].slice(-300);
     });
   }
