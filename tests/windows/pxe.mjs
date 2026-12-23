@@ -28,12 +28,6 @@ const admin = administrator(page, base);
 const save = 'main button[type=submit].mat-btn--primary';
 const shot = name => page.screenshot({ path: path.join(out, `page-${name}.png`), fullPage: true }).catch(() => {});
 const radio = (name, value) => page.evaluate(([name, value]) => document.querySelector(`input[name="${name}"][value="${value}"]`).click(), [name, value]);
-const choose = (field, label) => page.evaluate(([field, label]) => {
-  const s = document.querySelector(`select[name=${field}]`);
-  s.value = [...s.options].find(o => o.value && o.text.trim().startsWith(label)).value;
-  s.dispatchEvent(new Event('change', { bubbles: true }));
-}, [field, label]);
-
 async function image(name, kind, files, kernelArguments) {
   await page.goto(`${base}/rollout/images/edit`);
   await page.fill('[name=Name]', name);
@@ -52,7 +46,7 @@ async function task(mac, host, profile) {
   await page.goto(`${base}/rollout/tasks/edit`);
   await page.fill('[name=Mac]', mac);
   await page.fill('[name=HostName]', host);
-  await choose('ProfileId', profile);
+  await admin.choose('ProfileId', profile);
   await admin.submit(save);
   must(status(mac) === waiting, `the task is not waiting: ${status(mac)}`);
 }
@@ -113,7 +107,7 @@ async function windows() {
     await page.goto(`${base}/rollout/profiles/edit`);
     await page.fill('[name=Name]', 'Windows 11');
     await radio('Kind', 'Windows');
-    await choose('BootImageId', 'Windows PE');
+    await admin.choose('BootImageId', 'Windows PE');
     await page.fill('[name=SourcePath]', '\\\\10.77.0.1\\win11');
     await page.fill('[name=SourceUser]', 'deploy');
     await page.fill('[name=SourcePassword]', 'Start12345');
@@ -192,7 +186,7 @@ async function linux() {
     await page.goto(`${base}/rollout/profiles/edit`);
     await page.fill('[name=Name]', 'Debian');
     await radio('Kind', 'Linux');
-    await choose('BootImageId', 'Debian 13');
+    await admin.choose('BootImageId', 'Debian 13');
     await page.fill('#AnswerFileLinux', `d-i debian-installer/locale string en_US.UTF-8
 d-i keyboard-configuration/xkb-keymap select us
 d-i mirror/country string manual

@@ -198,6 +198,7 @@ jobs:
           docker compose logs --no-color > windows-out/mathub.log 2>&1 || true
           sudo cp /tmp/dnsmasq.log windows-out/ 2>/dev/null || true
           sudo cat /var/log/samba/log.smbd > windows-out/samba.log 2>/dev/null || true
+          sudo chown -R "$USER" windows-out
           grep -E 'TFTP|/boot/' windows-out/mathub.log | tail -40 || true
 
       - uses: actions/upload-artifact@v4

@@ -49,6 +49,13 @@ export function administrator(page, base) {
   return {
     submit,
 
+    // the choice from a list, as a person makes it: open it, click the row (MatUi's picker; its input is hidden)
+    async choose(field, label) {
+      await page.locator(`.mat-picker:has([name="${field}"]) .mat-picker__trigger`).click();
+      await page.locator('[role=option]:visible, .mat-picker__option:visible', { hasText: label }).first().click();
+      must(await page.locator(`[name="${field}"]`).first().inputValue(), `${field}: "${label}" was not taken`);
+    },
+
     // a button that asks first (data-confirm): the dialog of MatUi
     async submitConfirmed(selector) {
       await page.locator(selector).first().click();

@@ -37,12 +37,6 @@ const admin = administrator(page, base);
 const shot = name => page.screenshot({ path: path.join(out, `page-${name}.png`) }).catch(() => {});
 
 const save = 'main button[type=submit].mat-btn--primary';
-const choose = (field, label) => page.evaluate(([field, label]) => {
-  const s = document.querySelector(`select[name=${field}]`);
-  s.value = [...s.options].find(o => o.value && o.text.trim().startsWith(label)).value;
-  s.dispatchEvent(new Event('change', { bubbles: true }));
-}, [field, label]);
-
 async function script(name, code) {
   await page.goto(`${base}/scripts/edit`);
   await page.fill('[name=Name]', name);
@@ -122,7 +116,7 @@ async function comesBack(before, boot, seconds = 900) {
   return `restarted after ${minutes(start)}, the agent was back ${back} later (${vm.restarts - before} start(s))`;
 }
 
-const start = async kind => { await page.goto(`${base}/jobs/new?client=${id}&kind=${kind}`); };
+const start = what => page.goto(`${base}/jobs/new?client=${id}&${what}`);
 
 if (ready) {
   const installed = await check('Install the agent with the line of the page', async () => {
@@ -140,7 +134,7 @@ async function tests() {
 
   await check('A job restarts the computer: the agent, the symbol and the message are back', async () => {
     const [before, boot] = [vm.restarts, client('"BootDate"')];
-    await start('Restart');
+    await start('kind=Restart');
     await admin.submit(save);
     const run = await until('the run', 180, () => { const r = lastRun(kinds.restart); return over(r) && r; });
     must(run[1] === '3', run.join(' ; '));
@@ -151,8 +145,7 @@ async function tests() {
 
   await check('A sequence goes on after a restart', async () => {
     const [before, boot] = [vm.restarts, client('"BootDate"')];
-    await start('Sequence');
-    await choose('SequenceId', 'Across a restart');
+    await start(`sequence=${sql('select "Id" from "Sequence"')}`);
     await admin.submit(save);
     const said = await comesBack(before, boot);
     const run = await until('the run', 300, () => { const r = lastRun(kinds.sequence); return over(r) && r; });
@@ -164,8 +157,7 @@ async function tests() {
   await updates();
 
   await check('The power goes in the middle of a job: the agent is back', async () => {
-    await start('Script');
-    await choose('ScriptId', 'Long');
+    await start(`script=${sql(`select "Id" from "Script" where "Name"='Long'`)}`);
     await admin.submit(save);
     await until('the script', 120, () => lastRun(1)?.[1] === '2');
     await sleep(5000);
