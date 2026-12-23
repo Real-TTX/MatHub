@@ -1,0 +1,52 @@
+@page "/clients/{id:long}/patches"
+@model MatHub.Pages.Clients.PatchesModel
+@{
+    var c = Model.Client;
+    ViewData["Title"] = c.Name;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, "/clients"), (c.Name, $"/clients/{c.Id}"), (L["Patches.Title"].Value, null) };
+    ViewData["Tab"] = "patches";
+}
+
+<partial name="_ClientHead" model="Model" />
+
+@if (c.PatchScanError is { } error)
+{
+    <div class="mat-alert mat-alert--warning mh-mb" role="status">@Ui.Icon("alert")<div class="mat-alert__body"><strong class="mat-alert__title">@L["Patches.ScanFailed"]</strong><p>@error</p></div></div>
+}
+<div class="mat-list">
+    <div class="mat-toolbar" role="toolbar" aria-label="@L["Patches.Title"]">
+        <span class="mat-toolbar__info">@if (c.LastPatchScanDate is { } scan) { <span>@L["Patches.LastScan"] @Ui.When(scan, Model.Zone)</span> } else { @L["Patches.NeverScanned"] }</span>
+    </div>
+    @if (Model.Items.Count == 0)
+    {
+        <partial name="_Empty" model="@(new EmptyStateModel("check-circle", L[c.LastPatchScanDate is null ? "Patches.NeverScanned" : "Patches.UpToDate"].Value, string.Empty, false))" />
+    }
+    else
+    {
+        <mh-table caption="@L["Patches.Title"]">
+            <thead><tr><th scope="col">@L["Patches.Col.Title"]</th><th scope="col">@L["Patches.Col.Class"]</th><th scope="col">@L["Common.State"]</th><th scope="col" class="mat-hide-sm">@L["Patches.Col.Decision"]</th><th scope="col" class="mat-hide-md">@L["Compliance.Since"]</th></tr></thead>
+            <tbody>
+                @foreach (var p in Model.Items)
+                {
+                    <tr>
+                        <td data-label="@L["Patches.Col.Title"]" class="mat-table__primary">@if (Model.CanSeePatches) { <a href="/patches/@p.PatchId">@p.Title</a> } else { @p.Title }@if (p.Error is not null) { <span class="mh-subline mh-danger">@p.Error</span> }</td>
+                        <td data-label="@L["Patches.Col.Class"]"><partial name="_PatchClass" model="p.Class" /></td>
+                        <td data-label="@L["Common.State"]"><span class="mat-pill mat-pill--@(p.State switch { PatchState.Installed => "ok", PatchState.Failed => "error", _ => "warn" })">@L["Patches.State." + p.State.ToString().ToLowerInvariant()]</span></td>
+                        <td data-label="@L["Patches.Col.Decision"]" class="mat-hide-sm">@L["Patches.Approval." + p.Approval]</td>
+                        <td data-label="@L["Compliance.Since"]" class="mat-hide-md mh-nowrap">@Ui.When(p.Installed ?? p.Since, Model.Zone)</td>
+                    </tr>
+                }
+            </tbody>
+        </mh-table>
+    }
+    @if (Model.CanInstall)
+    {
+        <div class="mat-actions">
+            @if (c.PatchesMissing > 0)
+            {
+                <form method="post" asp-page-handler="Install"><button type="submit" class="mat-btn mat-btn--primary" data-confirm="@L["Patches.InstallNow.Confirm", c.Name]" data-confirm-ok="@L["Patches.InstallNow"]">@Ui.Icon("download")<span>@L["Patches.InstallNow"]</span></button></form>
+            }
+            <form method="post" asp-page-handler="Scan"><button type="submit" class="mat-btn mat-btn--secondary" disabled="@c.PatchScanRequested">@Ui.Icon("refresh")<span>@L[c.PatchScanRequested ? "Patches.ScanRequested" : "Patches.Scan"]</span></button></form>
+        </div>
+    }
+</div>

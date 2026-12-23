@@ -25,6 +25,22 @@
                 </div>
             </div>
             <div class="mat-card">
+                <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("shield")@L["Shell.Group.Security"]</h2></div>
+                <div class="mat-card__body mat-form">
+                    <mh-field name="RequireTwoFactor" kind="switch" label="@L["System.RequireTwoFactor"]" value="@Model.RequireTwoFactor.ToString()" hint="@L["System.RequireTwoFactor.Hint"]" />
+                    <mh-field name="PatchScanHours" kind="number" label="@L["System.PatchScanHours"]" value="@Model.PatchScanHours" min="1" max="168" />
+                    <mh-field name="RemoteUrl" label="@L["System.RemoteUrl"]" value="@Model.RemoteUrl" maxlength="500" optional placeholder="https://desk.example.com/connect?name={name}" hint="@L["System.RemoteUrl.Hint"]" />
+                </div>
+            </div>
+            <div class="mat-card">
+                <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("bell")@L["System.Alerts"]</h2></div>
+                <div class="mat-card__body mat-form">
+                    <mh-field name="AlertRecipients" label="@L["Reports.Recipients"]" value="@Model.AlertRecipients" maxlength="2000" optional placeholder="it@example.com" hint="@L[Model.MailText is null ? "Reports.Recipients.NoMail" : "System.Alerts.Hint"]" />
+                    <mh-field name="AlertWebhook" kind="url" label="@L["System.AlertWebhook"]" value="@Model.AlertWebhook" maxlength="1000" optional hint="@L["System.AlertWebhook.Hint"]" />
+                    <mh-field name="AlertFailedJobs" kind="switch" label="@L["System.AlertFailedJobs"]" value="@Model.AlertFailedJobs.ToString()" />
+                </div>
+            </div>
+            <div class="mat-card">
                 <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("server")@L["System.Netboot"]</h2></div>
                 <div class="mat-card__body mat-form">
                     <mh-field name="BootUrl" kind="url" label="@L["System.BootUrl"]" value="@Model.BootUrl" placeholder="http://10.0.0.5:4910" optional hint="@L["System.BootUrl.Hint"]" />

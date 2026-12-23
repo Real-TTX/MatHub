@@ -30,3 +30,9 @@
     <mh-buttons save="@L[Model.IsNew ? "Users.Create" : "Common.Save"]" back="/Admin/Users" delete-handler="@(Model.IsNew || Model.IsSelf ? null : "Delete")" delete-label="@L["Users.Delete"]"
                 delete-confirm="@L["Users.DeleteConfirm", Model.DisplayName]" />
 </form>
+@if (Model.TwoFactorOn && !Model.IsSelf)
+{
+    <form method="post" asp-page-handler="TwoFactorOff" asp-route-id="@Model.Id" class="mh-mt">
+        <button type="submit" class="mat-btn mat-btn--secondary" data-confirm="@L["Users.TwoFactorOff.Confirm", Model.DisplayName]" data-confirm-ok="@L["Users.TwoFactorOff"]">@Ui.Icon("shield")<span>@L["Users.TwoFactorOff"]</span></button>
+    </form>
+}

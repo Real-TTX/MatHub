@@ -1,0 +1,63 @@
+@model (MatHub.Services.Clients.ClientPreview Preview, string Zone)
+@using MatHub.Services.Access
+@{
+    var c = Model.Preview.Detail.Client;
+    var findings = Model.Preview.Findings;
+    var canRun = c.Status == ClientStatus.Active && (Me.Can(Permission.ScriptsRun) || Me.Can(Permission.PackagesDeploy));
+}
+<header class="mat-split__head">
+    <h2 class="mat-split__title">@c.Name</h2>
+    <a class="mat-btn mat-btn--secondary mat-btn--sm mat-split__open" href="/clients/@c.Id">@Ui.Icon("external")<span>@L["Clients.Preview.Open"]</span></a>
+    <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon" data-split-close aria-label="@L["Common.Dialog.Close"]">@Ui.Icon("x")</button>
+</header>
+<div class="mat-split__body">
+    <div class="mh-client-head"><partial name="_ClientFlags" model="Model.Preview.Detail" /></div>
+    @if (canRun || Model.Preview.Remote is not null)
+    {
+        <div class="mat-btn-row mat-btn-row--plain mh-mb">
+            @if (canRun)
+            {
+                <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/jobs/new?client=@c.Id">@Ui.Icon("play")<span>@L["Clients.Run"]</span></a>
+            }
+            @if (Model.Preview.Remote is { } remote)
+            {
+                <a class="mat-btn mat-btn--secondary mat-btn--sm" href="@remote" target="_blank" rel="noopener">@Ui.Icon("tv")<span>@L["Clients.Remote"]</span></a>
+            }
+            @if (Model.Preview.Live && Me.Can(Permission.ClientsRemote))
+            {
+                <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/clients/@c.Id/live">@Ui.Icon("terminal")<span>@L["Live.Title"]</span></a>
+            }
+        </div>
+    }
+    @if (findings.Count > 0)
+    {
+        <h3 class="mh-subhead">@L["Clients.Column.findings"]</h3>
+        <ul class="mat-itemlist mat-itemlist--inset mh-mb">
+            @foreach (var f in findings.Take(6))
+            {
+                <li class="mat-item"><div class="mat-item__main">
+                    <span class="mat-item__body"><span class="mat-item__title">@f.Rule</span><span class="mat-item__text">@f.Detail @Ui.When(f.Since, Model.Zone)</span></span>
+                    <span class="mat-item__end"><partial name="_Severity" model="f.Severity" /></span>
+                </div></li>
+            }
+        </ul>
+        @if (findings.Count > 6)
+        {
+            <p><a href="/clients/@c.Id/security">@L["Clients.Preview.More", findings.Count - 6]</a></p>
+        }
+    }
+    <dl class="mh-dl">
+        <dt>@L["Clients.Col.System"]</dt><dd>@Ui.Os(c.OperatingSystem) @if (c.OsBuild is not null) { <span class="mh-muted mat-mono">@c.OsBuild</span> }</dd>
+        <dt>@L["Clients.Col.User"]</dt><dd>@(c.LastUser ?? "–")</dd>
+        @if (c.AssignedTo is not null) { <dt>@L["Clients.AssignedTo"]</dt><dd>@c.AssignedTo</dd> }
+        @if (c.Location is not null) { <dt>@L["Clients.Location"]</dt><dd>@c.Location</dd> }
+        <dt>@L["Clients.Col.Address"]</dt><dd class="mat-mono">@(c.IpAddresses?.Split(',')[0] ?? "–")</dd>
+        <dt>@L["Clients.Model"]</dt><dd>@(string.Join(" ", new[] { c.Manufacturer, c.Model }.Where(x => x is not null)) is { Length: > 0 } m ? m : "–")</dd>
+        <dt>@L["Clients.Serial"]</dt><dd class="mat-mono">@(c.SerialNumber ?? "–")</dd>
+        @if (c.DiskTotalBytes is > 0 && c.DiskFreeBytes is { } free)
+        {
+            <dt>@L["Inventory.FreeSpace"]</dt><dd>@Ui.Bytes(free) / @Ui.Bytes(c.DiskTotalBytes.Value)</dd>
+        }
+        <dt>@L["Clients.Col.LastSeen"]</dt><dd>@Ui.When(c.LastSeenDate, Model.Zone, L["Common.Never"].Value)</dd>
+    </dl>
+</div>

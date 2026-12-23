@@ -48,6 +48,22 @@
         </div>
     }
 
+    @if (Model.CodeStep)
+    {
+        <form class="mat-form" method="post" asp-page-handler="Code" novalidate id="login-code-form">
+            <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+            <input type="hidden" name="Ticket" value="@Model.Ticket" />
+            <input type="hidden" name="Remember" value="@(Model.Remember ? "true" : "false")" />
+            <partial name="_FormSummary" model="ViewData.ModelState" />
+            <mh-field name="Code" label="@L["TwoFactor.Code"]" required autocomplete="one-time-code" maxlength="40" autofocus hint="@L["TwoFactor.Code.Hint"]" msg-required="@L["TwoFactor.Code.Required"]" />
+            <div class="mat-btn-row mat-btn-row--plain">
+                <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@Ui.Icon("login")<span>@L["Account.Login.Title"]</span></button>
+            </div>
+            <div class="mat-btn-row mat-btn-row--plain"><a class="mat-btn mat-btn--block" href="/Account/Login?local=1">@L["Common.Cancel"]</a></div>
+        </form>
+    }
+    else
+    {
     <form class="mat-form" method="post" novalidate id="login-form">
         <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
         <partial name="_FormSummary" model="ViewData.ModelState" />
@@ -74,4 +90,5 @@
             <p class="mat-muted">@L["Account.Login.NoAccount"] <a href="/Account/Register">@L["Account.Login.RegisterNow"]</a></p>
         }
     </form>
+    }
 </div>

@@ -1,0 +1,82 @@
+@page "/clients/{id:long}/security"
+@model MatHub.Pages.Clients.SecurityModel
+@{
+    var c = Model.Client;
+    var s = Model.State;
+    ViewData["Title"] = c.Name;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, "/clients"), (c.Name, $"/clients/{c.Id}"), (L["Clients.Tab.Security"].Value, null) };
+    ViewData["Tab"] = "security";
+
+    void State(bool? value, bool good = true)
+    {
+        if (value is not { } v)
+        {
+            <span class="mh-muted">@L["Security.Unknown"]</span>
+            return;
+        }
+
+        <span class="mat-pill mat-pill--@(v == good ? "ok" : "warn")">@L[v ? "Inventory.On" : "Inventory.Off"]</span>
+    }
+}
+
+<partial name="_ClientHead" model="Model" />
+
+<div class="mat-cols">
+    <div class="mat-col-12 mat-col-lg-7">
+        <section class="mat-card mat-card--flush" aria-labelledby="findings-title">
+            <div class="mat-card__head"><h2 class="mat-card__title" id="findings-title">@Ui.Icon("shield")@L["Clients.Column.findings"]</h2></div>
+            <div class="mat-card__body">
+                @if (Model.Findings.Count == 0)
+                {
+                    <div class="mat-empty">
+                        <span class="mat-empty__icon">@Ui.Icon("check-circle")</span>
+                        <p class="mat-empty__title">@L[c.LastInventoryDate is null ? "Inventory.None" : "Compliance.AllGood"]</p>
+                    </div>
+                }
+                else
+                {
+                    <ul class="mat-itemlist mat-itemlist--lines-inset">
+                        @foreach (var f in Model.Findings)
+                        {
+                            <li class="mat-item">
+                                <div class="mat-item__main">
+                                    <span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--@(f.Severity switch { RuleSeverity.Critical => "error", RuleSeverity.Warning => "warn", _ => "info" })">@Ui.Icon("alert")</span></span>
+                                    <span class="mat-item__body"><span class="mat-item__title">@f.Rule</span><span class="mat-item__text">@if (f.Detail is not null) { <span>@f.Detail · </span> }@L["Compliance.Since"] @Ui.When(f.Since, Model.Zone)@if (f.Repaired is { } r) { <span> · @L["Compliance.RepairedAt"] @Ui.When(r, Model.Zone)</span> }</span></span>
+                                    <span class="mat-item__end"><partial name="_Severity" model="f.Severity" /></span>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </section>
+    </div>
+    <div class="mat-col-12 mat-col-lg-5">
+        <div class="mat-card">
+            <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("lock")@L["Security.Protection"]</h2></div>
+            <div class="mat-card__body">
+                @if (s is null)
+                {
+                    <p class="mh-muted">@L["Security.None"]</p>
+                }
+                else
+                {
+                    <dl class="mh-dl">
+                        <dt>@L["Security.Antivirus"]</dt><dd>@s.Antivirus @{ State(s.AntivirusOn); }</dd>
+                        <dt>@L["Security.Signatures"]</dt><dd>@if (s.SignatureDate is { } sig) { @Ui.When(sig, Model.Zone) } else { <span class="mh-muted">@L["Security.Unknown"]</span> }</dd>
+                        <dt>@L["Security.LastScan"]</dt><dd>@if (s.LastScanDate is { } scan) { @Ui.When(scan, Model.Zone) } else { <span class="mh-muted">@L["Security.Unknown"]</span> }</dd>
+                        <dt>@L["Security.Firewall.Domain"]</dt><dd>@{ State(s.FirewallDomain); }</dd>
+                        <dt>@L["Security.Firewall.Private"]</dt><dd>@{ State(s.FirewallPrivate); }</dd>
+                        <dt>@L["Security.Firewall.Public"]</dt><dd>@{ State(s.FirewallPublic); }</dd>
+                        <dt>BitLocker</dt><dd>@{ State(s.BitLocker); }</dd>
+                        <dt>TPM</dt><dd>@s.TpmVersion @{ State(s.TpmReady); }</dd>
+                        <dt>@L["Security.Uac"]</dt><dd>@{ State(s.Uac); }</dd>
+                        <dt>@L["Security.RemoteDesktop"]</dt><dd>@if (s.RemoteDesktop is { } rdp) { <span class="mat-pill mat-pill--plain">@L[rdp ? "Inventory.On" : "Inventory.Off"]</span> } else { <span class="mh-muted">@L["Security.Unknown"]</span> }</dd>
+                        <dt>SMB 1</dt><dd>@{ State(s.SmbV1, good: false); }</dd>
+                        <dt>@L["Security.Admins"]</dt><dd>@if (s.LocalAdmins is { } admins) { foreach (var a in admins) { <span class="mat-tag">@a</span> } } else { <span class="mh-muted">@L["Security.Unknown"]</span> }</dd>
+                    </dl>
+                }
+            </div>
+        </div>
+    </div>
+</div>

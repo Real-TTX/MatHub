@@ -1,0 +1,51 @@
+@page "/reports"
+@model MatHub.Pages.Reports.IndexModel
+@{
+    ViewData["Title"] = L["Reports.Title"].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Reports.Title"].Value, null) };
+}
+
+<div class="mat-list">
+    <partial name="_Toolbar" model="Model.Toolbar" />
+    @if (Model.Toolbar.Total == 0)
+    {
+        <div class="mat-empty">
+            <span class="mat-empty__icon">@Ui.Icon("chart-column")</span>
+            <p class="mat-empty__title">@L["Reports.Empty"]</p>
+            <p>@L["Reports.EmptyText"]</p>
+            @if (Model.CanManage)
+            {
+                <form method="post" asp-page-handler="Usual"><button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("sparkles")<span>@L["Reports.Usual"]</span></button></form>
+            }
+        </div>
+    }
+    else if (Model.Items.Count == 0)
+    {
+        <partial name="_Empty" model="@(new EmptyStateModel("chart-column", L["Reports.NoMatch"].Value, L["Lists.ChangeTools"].Value, false, null, null, Model.Toolbar.UrlReset()))" />
+    }
+    else
+    {
+        <mh-table caption="@L["Reports.Title"]">
+            <thead><tr><th scope="col">@L["Common.Name"]</th><th scope="col">@L["Reports.About"]</th><th scope="col" class="mat-hide-sm">@L["Reports.Schedule"]</th><th scope="col" class="mat-hide-md">@L["Reports.LastSent"]</th><th scope="col"><span class="mat-sr-only">@L["Common.Actions"]</span></th></tr></thead>
+            <tbody>
+                @foreach (var r in Model.Items)
+                {
+                    <tr>
+                        <td data-label="@L["Common.Name"]" class="mat-table__primary"><a href="/reports/@r.Id">@r.Name</a>@if (r.Description is not null) { <span class="mh-subline">@r.Description</span> }</td>
+                        <td data-label="@L["Reports.About"]"><span class="mat-pill mat-pill--plain">@L["Reports.Kind." + r.Kind]</span></td>
+                        <td data-label="@L["Reports.Schedule"]" class="mat-hide-sm">@L["Reports.Schedule." + r.Schedule]</td>
+                        <td data-label="@L["Reports.LastSent"]" class="mat-hide-md mh-nowrap">@Ui.When(r.LastSent, Model.Zone, "–")</td>
+                        <td class="mat-table__cell-actions"><div class="mat-table__actions">
+                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/reports/@r.Id?handler=Excel" aria-label="@L["Reports.ExcelNamed", r.Name]" data-tip="Excel">@Ui.Icon("download")</a>
+                            @if (Model.CanManage) { <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/reports/edit?id=@r.Id" aria-label="@L["Common.EditNamed", r.Name]" data-tip="@L["Common.Edit"]">@Ui.Icon("edit")</a> }
+                        </div></td>
+                    </tr>
+                }
+            </tbody>
+        </mh-table>
+    }
+    @if (Model.CanManage)
+    {
+        <div class="mat-actions"><a class="mat-btn mat-btn--@(Model.Toolbar.Total == 0 ? "secondary" : "primary")" href="/reports/edit">@Ui.Icon("plus")<span>@L["Reports.New"]</span></a></div>
+    }
+</div>

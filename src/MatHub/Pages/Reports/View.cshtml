@@ -1,0 +1,37 @@
+@page "/reports/{id:long}"
+@model MatHub.Pages.Reports.ViewModel
+@using MatHub.Services.Reports
+@{
+    var t = Model.Table;
+    ViewData["Title"] = t.Name;
+    ViewData["PageSub"] = Model.Report.Description;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Reports.Title"].Value, "/reports"), (t.Name, null) };
+    ViewData["Width"] = "wide";
+}
+
+<div class="mat-list">
+    <div class="mat-toolbar" role="toolbar" aria-label="@t.Name">
+        <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/reports/@Model.Id?handler=Excel">@Ui.Icon("download")<span>Excel</span></a>
+        <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/reports/@Model.Id?handler=Csv">@Ui.Icon("file-text")<span>CSV</span></a>
+        @if (Model.CanManage) { <a class="mat-btn mat-btn--ghost mat-btn--sm" href="/reports/edit?id=@Model.Id">@Ui.Icon("edit")<span>@L["Common.Edit"]</span></a> }
+        <span class="mat-toolbar__spacer"></span>
+        <span class="mat-toolbar__info">@L[t.Cut ? "Reports.RowsCut" : "Reports.Rows", t.Rows.Count.ToString("N0", System.Globalization.CultureInfo.CurrentUICulture)]</span>
+    </div>
+    @if (t.Rows.Count == 0)
+    {
+        <partial name="_Empty" model="@(new EmptyStateModel("chart-column", L["Reports.NoRows"].Value, L["Reports.NoRowsText"].Value, false))" />
+    }
+    else
+    {
+        <mh-table caption="@t.Name">
+            <thead><tr>@for (var i = 0; i < t.Heads.Count; i++) { <th scope="col" class="@(Model.Numeric(i) ? "mat-num" : null)">@t.Heads[i]</th> }</tr></thead>
+            <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr>@for (var i = 0; i < row.Count; i++) { <td data-label="@t.Heads[i]" class="@(Model.Numeric(i) ? "mat-num" : i == 0 ? "mat-table__primary" : null)">@ReportService.Show(row[i], Model.Zone)</td> }</tr>
+                }
+            </tbody>
+        </mh-table>
+    }
+    <partial name="_Pager" model="Model.Pager" />
+</div>

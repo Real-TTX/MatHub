@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using MatHub.Data;
 using MatHub.Localization;
+using MatHub.Services.Access;
 using MatHub.Services.Deployments;
 using MatHub.Services.Mail;
 using MatHub.Services.Reports;
@@ -90,6 +91,18 @@ public sealed class ManagementService(IServiceScopeFactory scopes, MailService m
         }
 
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>The figures of the last days for the lines of the overview; they are of all clients, so only somebody who reaches all of them sees them.</summary>
+    public static async Task<IReadOnlyList<DailyFigure>> LastDaysAsync(AppDbContext db, Actor actor, int days, CancellationToken ct = default)
+    {
+        if (!actor.ReachesAll || !actor.Can(Permission.ClientsView))
+        {
+            return [];
+        }
+
+        var from = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-days + 1);
+        return await db.DailyFigures.AsNoTracking().Where(f => f.Day >= from).OrderBy(f => f.Day).ToListAsync(ct);
     }
 
     public static async Task FiguresAsync(AppDbContext db, CancellationToken ct = default)

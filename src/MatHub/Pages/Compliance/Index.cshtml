@@ -1,0 +1,51 @@
+@page "/compliance"
+@model MatHub.Pages.Compliance.IndexModel
+@using MatHub.Services.Security
+@{
+    ViewData["Title"] = L["Compliance.Title"].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Compliance.Title"].Value, null) };
+    var o = Model.Overview;
+    var good = o is null ? 0 : o.Active - o.Critical - o.Warning;
+}
+
+@if (o is { Active: > 0 })
+{
+    <mh-stats label="@L["Compliance.Title"]">
+        <mh-stat icon="check-circle" label="@L["Compliance.Ok"]" value="@($"{(int)Math.Floor(good * 100.0 / o.Active)} %")" hint="@L["Compliance.OkOf", good, o.Active]" tone="@(good == o.Active ? "ok" : null)" />
+        <mh-stat icon="alert" label="@L["Compliance.Severity.Critical"]" value="@o.Critical.ToString()" hint="@L["Compliance.ShowDevices"]" href="/clients?state=critical" tone="@(o.Critical > 0 ? "danger" : "ok")" />
+        <mh-stat icon="info" label="@L["Compliance.Severity.Warning"]" value="@o.Warning.ToString()" hint="@L["Compliance.ShowDevices"]" href="/clients?state=findings" tone="@(o.Warning > 0 ? "warn" : "ok")" />
+    </mh-stats>
+}
+
+<div class="mat-list">
+    <partial name="_Toolbar" model="Model.Toolbar" />
+    @if (Model.Items.Count == 0)
+    {
+        var first = Model.Toolbar.Total == 0;
+        <partial name="_Empty" model="@(new EmptyStateModel("shield", L[first ? "Compliance.Empty" : "Compliance.NoMatch"].Value, L[first ? "Compliance.EmptyText" : "Lists.ChangeTools"].Value, first && Model.CanManage, "/compliance/edit", L["Compliance.New"].Value, Model.Toolbar.UrlReset()))" />
+    }
+    else
+    {
+        <mh-table caption="@L["Compliance.Rules"]">
+            <thead><tr><th scope="col">@L["Compliance.RuleOne"]</th><th scope="col">@L["Patches.Col.Severity"]</th><th scope="col" class="mat-hide-sm">@L["Rings.Groups"]</th><th scope="col" class="mat-hide-md">@L["Compliance.Reaction"]</th><th scope="col" class="mat-num">@L["Compliance.Failed"]</th><th scope="col" class="mat-hide-sm">@L["Common.State"]</th></tr></thead>
+            <tbody>
+                @foreach (var row in Model.Items)
+                {
+                    var r = row.Rule;
+                    <tr>
+                        <td data-label="@L["Compliance.RuleOne"]" class="mat-table__primary"><a href="/compliance/edit?id=@r.Id">@ComplianceService.NameOf(r)</a></td>
+                        <td data-label="@L["Patches.Col.Severity"]"><partial name="_Severity" model="r.Severity" /></td>
+                        <td data-label="@L["Rings.Groups"]" class="mat-hide-sm">@Model.GroupText(r.GroupIds)</td>
+                        <td data-label="@L["Compliance.Reaction"]" class="mat-hide-md">@if (r.ScriptId is not null) { <span class="mat-tag">@L["Compliance.Repairs"]</span> } @if (r.Alert) { <span class="mat-tag">@L["Compliance.Alerts"]</span> } @if (r.ScriptId is null && !r.Alert) { <span class="mh-muted">–</span> }</td>
+                        <td data-label="@L["Compliance.Failed"]" class="mat-num mat-table__keep-label">@if (row.Failed > 0) { <a class="mh-pill-link" href="/clients?rule=@r.Id"><span class="mat-pill mat-pill--@(r.Severity switch { RuleSeverity.Critical => "error", RuleSeverity.Warning => "warn", _ => "info" })">@row.Failed</span></a> } else { <span class="mh-muted">0</span> }</td>
+                        <td data-label="@L["Common.State"]" class="mat-hide-sm"><span class="mat-pill mat-pill--@(r.IsActive ? "ok" : "plain")">@L[r.IsActive ? "Kiosk.Active" : "Kiosk.Inactive"]</span></td>
+                    </tr>
+                }
+            </tbody>
+        </mh-table>
+    }
+    @if (Model.CanManage)
+    {
+        <div class="mat-actions"><a class="mat-btn mat-btn--primary" href="/compliance/edit">@Ui.Icon("plus")<span>@L["Compliance.New"]</span></a></div>
+    }
+</div>

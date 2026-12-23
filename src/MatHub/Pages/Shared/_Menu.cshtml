@@ -3,8 +3,9 @@
 @using MatHub.Services.Access
 @*
     The menus (SHELL-01 .. SHELL-19): one panel per menu of the switcher at the foot (SHELL-15), the one of the page shown.
-    - hub:      Run (the main action), overview, clients, groups, enrollment; software (packages, updates, kiosk); automation (scripts, sequences, secrets, jobs); rollout
-    - settings: profile, password, my data
+    - hub:      Run (the main action), overview, reports; devices (clients, groups, enrollment); software (packages, store, updates, licences, kiosk);
+                security (updates of Windows, compliance); automation (scripts, sequences, secrets, jobs); rollout
+    - settings: profile, password, two-factor sign-in, my data
     - admin:    users, roles, connections, activity, system (administrators only)
     Every item is shown only with its permission: the business layer checks again.
 *@
@@ -26,6 +27,15 @@
             <li><a class="mat-nav__item mat-nav__item--primary" href="/jobs/new">@Ui.Icon("play")<span>@L["Jobs.New"]</span></a></li>
         }
         <li><a class="@Cls(path == "/")" href="/" aria-current="@Cur(path == "/")">@Ui.Icon("dashboard")<span>@L["Dashboard.Title"]</span></a></li>
+        @if (Me.Can(Permission.ReportsView))
+        {
+            <li><a class="@Cls(Under("/reports"))" href="/reports" aria-current="@Cur(Under("/reports"))">@Ui.Icon("chart-column")<span>@L["Reports.Title"]</span></a></li>
+        }
+
+        @if (Me.Can(Permission.ClientsView) || Me.Can(Permission.ClientsEnroll))
+        {
+            <li class="mat-nav__group" role="presentation">@L["Shell.Group.Devices"]</li>
+        }
         @if (Me.Can(Permission.ClientsView))
         {
             <li>
@@ -61,13 +71,49 @@
             }
         }
 
-        @if (Me.Can(Permission.KioskManage))
+        @if (Me.Can(Permission.LicensesView) && Me.Actor.ReachesAll)
         {
             @if (!Me.Can(Permission.PackagesView))
             {
                 <li class="mat-nav__group" role="presentation">@L["Shell.Group.Software"]</li>
             }
+            <li><a class="@Cls(Under("/licenses"))" href="/licenses" aria-current="@Cur(Under("/licenses"))">@Ui.Icon("tag")<span>@L["Licenses.Title"]</span></a></li>
+        }
+
+        @if (Me.Can(Permission.KioskManage))
+        {
+            @if (!Me.Can(Permission.PackagesView) && !(Me.Can(Permission.LicensesView) && Me.Actor.ReachesAll))
+            {
+                <li class="mat-nav__group" role="presentation">@L["Shell.Group.Software"]</li>
+            }
             <li><a class="@Cls(Under("/kiosk"))" href="/kiosk" aria-current="@Cur(Under("/kiosk"))">@Ui.Icon("store")<span>@L["Kiosk.Title"]</span></a></li>
+        }
+
+        @if (Me.Can(Permission.PatchesView) || Me.Can(Permission.ComplianceView))
+        {
+            <li class="mat-nav__group" role="presentation">@L["Shell.Group.Security"]</li>
+            @if (Me.Can(Permission.PatchesView))
+            {
+                <li>
+                    <a class="@Cls(Under("/patches"))" href="/patches" aria-current="@Cur(Under("/patches"))">@Ui.Icon("windows")<span>@L["Patches.Title"]</span>
+                        @if (m.PatchesOpen > 0)
+                        {
+                            <span class="mat-nav__badge mat-nav__badge--warn">@Badge(m.PatchesOpen)<span class="mat-sr-only"> @L["Patches.State.open"]</span></span>
+                        }
+                    </a>
+                </li>
+            }
+            @if (Me.Can(Permission.ComplianceView))
+            {
+                <li>
+                    <a class="@Cls(Under("/compliance"))" href="/compliance" aria-current="@Cur(Under("/compliance"))">@Ui.Icon("shield")<span>@L["Compliance.Title"]</span>
+                        @if (m.Critical > 0)
+                        {
+                            <span class="mat-nav__badge mat-nav__badge--error">@Badge(m.Critical)<span class="mat-sr-only"> @L["Compliance.Severity.Critical"]</span></span>
+                        }
+                    </a>
+                </li>
+            }
         }
 
         @if (Me.Can(Permission.ScriptsView) || Me.Can(Permission.JobsView) || Me.Can(Permission.SecretsManage))
@@ -118,6 +164,7 @@
     <ul class="mat-nav__list">
         <li><a class="@Cls(path.Equals("/Account", StringComparison.OrdinalIgnoreCase))" href="/Account" aria-current="@Cur(path.Equals("/Account", StringComparison.OrdinalIgnoreCase))">@Ui.Icon("user")<span>@L["Settings.Profile"]</span></a></li>
         <li><a class="@Cls(Under("/Account/Password"))" href="/Account/Password" aria-current="@Cur(Under("/Account/Password"))">@Ui.Icon("lock")<span>@L["Password.Title"]</span></a></li>
+        <li><a class="@Cls(Under("/Account/TwoFactor"))" href="/Account/TwoFactor" aria-current="@Cur(Under("/Account/TwoFactor"))">@Ui.Icon("shield")<span>@L["TwoFactor.Title"]</span></a></li>
         <li><a class="@Cls(Under("/Account/Data"))" href="/Account/Data" aria-current="@Cur(Under("/Account/Data"))">@Ui.Icon("database")<span>@L["Data.Title"]</span></a></li>
     </ul>
 </nav>

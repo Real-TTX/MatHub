@@ -1,0 +1,97 @@
+@page "/licenses/edit"
+@model MatHub.Pages.Licenses.EditModel
+@{
+    ViewData["Title"] = Model.IsNew ? L["Licenses.New"].Value : Model.Name;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Licenses.Title"].Value, "/licenses"), (Model.IsNew ? L["Common.New"].Value : Model.Name, null) };
+    var off = !Model.CanManage;
+}
+
+<div class="mat-cols">
+    <div class="mat-col-12 mat-col-lg-7">
+        <form class="mat-form" method="post" novalidate>
+            <partial name="_FormSummary" model="ViewData.ModelState" />
+            <div class="mat-card">
+                <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("tag")@L["Licenses.One"]</h2></div>
+                <div class="mat-card__body mat-form">
+                    <mh-field name="Name" label="@L["Common.Name"]" required value="@Model.Name" maxlength="200" msg-required="@L["Common.NameRequired"]" disabled="@off" />
+                    <mh-field name="SoftwareMatch" label="@L["Licenses.Match"]" value="@Model.SoftwareMatch" maxlength="200" optional hint="@L["Licenses.Match.Hint"]" disabled="@off" />
+                    <div class="mat-cols">
+                        <div class="mat-col-12 mat-col-md-6"><mh-field name="Seats" kind="number" label="@L["Licenses.Seats"]" value="@Model.Seats.ToString()" min="0" max="1000000" hint="@L["Licenses.Seats.Hint"]" disabled="@off" /></div>
+                        <div class="mat-col-12 mat-col-md-6"><mh-field name="Publisher" label="@L["Software.Publisher"]" value="@Model.Publisher" maxlength="200" optional disabled="@off" /></div>
+                    </div>
+                </div>
+            </div>
+            <div class="mat-card">
+                <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("file-text")@L["Licenses.Purchase"]</h2></div>
+                <div class="mat-card__body mat-form">
+                    <div class="mat-cols">
+                        <div class="mat-col-12 mat-col-md-6"><mh-field name="PurchaseDate" kind="date" label="@L["Clients.PurchaseDate"]" value="@Model.PurchaseDate" optional disabled="@off" /></div>
+                        <div class="mat-col-12 mat-col-md-6"><mh-field name="ExpiresDate" kind="date" label="@L["Licenses.Expires"]" value="@Model.ExpiresDate" optional disabled="@off" /></div>
+                        <div class="mat-col-12 mat-col-md-6"><mh-field name="ContractNumber" label="@L["Licenses.Contract"]" value="@Model.ContractNumber" maxlength="120" optional disabled="@off" /></div>
+                        <div class="mat-col-12 mat-col-md-6"><mh-field name="Cost" kind="number" label="@L["Licenses.Cost"]" value="@Model.Cost" min="0" step="0.01" optional disabled="@off" /></div>
+                    </div>
+                    @if (!off)
+                    {
+                        <mh-field name="Key" label="@L["Licenses.Key"]" value="@Model.Key" maxlength="2000" mono optional autocomplete="off" hint="@L[Model.HasKey ? "Licenses.Key.Stored" : "Licenses.Key.Hint"]" />
+                        @if (Model.HasKey)
+                        {
+                            <mh-field name="ClearKey" kind="check" label="@L["Licenses.Key.Clear"]" value="@Model.ClearKey" />
+                        }
+                    }
+                    <mh-field name="Notes" kind="textarea" label="@L["Licenses.Notes"]" value="@Model.Notes" maxlength="4000" rows="3" optional disabled="@off" />
+                </div>
+            </div>
+            @if (off)
+            {
+                <mh-buttons back="/licenses" />
+            }
+            else
+            {
+                <mh-buttons save="@L[Model.IsNew ? "Common.Create" : "Common.Save"]" back="/licenses" delete-handler="@(Model.IsNew ? null : "Delete")" delete-label="@L["Common.Delete"]" delete-confirm="@L["Licenses.DeleteConfirm", Model.Name]" />
+            }
+        </form>
+    </div>
+    @if (!Model.IsNew)
+    {
+        <div class="mat-col-12 mat-col-lg-5">
+            @if (Model.HasKey && !off)
+            {
+                <div class="mat-card">
+                    <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("key")@L["Licenses.Key"]</h2></div>
+                    <div class="mat-card__body">
+                        @if (Model.Revealed is { } key)
+                        {
+                            <pre class="mat-code mh-command" tabindex="0">@key</pre>
+                        }
+                        else
+                        {
+                            <form method="post" asp-page-handler="Reveal" asp-route-id="@Model.Id"><button type="submit" class="mat-btn mat-btn--secondary">@Ui.Icon("eye")<span>@L["Licenses.Key.Show"]</span></button></form>
+                            <p class="mat-hint mh-mt">@L["Licenses.Key.Logged"]</p>
+                        }
+                    </div>
+                </div>
+            }
+            <section class="mat-card mat-card--flush" aria-labelledby="uses-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="uses-title">@Ui.Icon("monitor")@L["Licenses.UsedOn"] <span class="mat-badge mat-badge--@(Model.Seats > 0 && Model.Devices > Model.Seats ? "error" : "soft")">@Model.Devices@(Model.Seats > 0 ? $" / {Model.Seats}" : "")</span></h2></div>
+                <div class="mat-card__body">
+                    @if (Model.Uses.Count == 0)
+                    {
+                        <div class="mat-empty"><span class="mat-empty__icon">@Ui.Icon("monitor")</span><p class="mat-empty__title">@L["Licenses.NoUse"]</p></div>
+                    }
+                    else
+                    {
+                        <ul class="mat-itemlist mat-itemlist--lines-inset">
+                            @foreach (var u in Model.Uses.Take(200))
+                            {
+                                <li class="mat-item"><a class="mat-item__main" href="/clients/@u.ClientId/software">
+                                    <span class="mat-item__body"><span class="mat-item__title">@u.Client</span><span class="mat-item__text">@u.Program @u.Version</span></span>
+                                    <span class="mat-item__end"><span class="mat-item__note">@u.User</span></span>
+                                </a></li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </section>
+        </div>
+    }
+</div>

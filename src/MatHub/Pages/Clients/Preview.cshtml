@@ -1,0 +1,4 @@
+@page "/clients/{id:long}/preview"
+@model MatHub.Pages.Clients.PreviewModel
+@{ Layout = null; }
+<partial name="_ClientPreview" model="(Model.Preview, Model.Zone)" />

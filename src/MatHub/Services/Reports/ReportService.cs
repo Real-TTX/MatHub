@@ -111,6 +111,36 @@ public static class ReportService
         return Outcome<Report>.Success(r);
     }
 
+    /// <summary>The reports most people want, as a start: devices, software, missing security updates, findings, warranties that end.</summary>
+    public static async Task<Outcome<int>> AddUsualAsync(AppDbContext db, Actor actor, CancellationToken ct = default)
+    {
+        var there = (await ListAsync(db, actor, ct) ?? []).Select(r => r.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        ReportForm[] usual =
+        [
+            Usual("Devices", ReportKind.Clients, ["name", "state", "os", "build", "model", "serial", "user", "lastSeen", "findings", "patchesSecurity"]),
+            Usual("Protection", ReportKind.Clients, ["name", "user", "antivirus", "antivirusOn", "firewall", "bitLocker", "tpm", "secureBoot", "admins", "reboot"]),
+            Usual("Warranty", ReportKind.Clients, ["name", "model", "serial", "inventoryNumber", "assignedTo", "location", "purchase", "warranty"], new ReportCondition("warranty", ReportOperator.Less, "90")),
+            Usual("Software", ReportKind.Software, ["program", "version", "publisher", "name"]),
+            Usual("Patches", ReportKind.Patches, ["name", "patch", "kb", "class", "severity", "since", "approval"], new ReportCondition("patchState", ReportOperator.ContainsNot, Text.T("Patches.State.installed"))),
+            Usual("Findings", ReportKind.Findings, ["name", "rule", "severity", "detail", "since", "user"]),
+        ];
+        var added = 0;
+        foreach (var form in usual.Where(f => !there.Contains(f.Name)))
+        {
+            if ((await SaveAsync(db, actor, null, form, ct)).NotAllowed)
+            {
+                return Outcome<int>.Denied();
+            }
+
+            added++;
+        }
+
+        return Outcome<int>.Success(added);
+    }
+
+    private static ReportForm Usual(string key, ReportKind kind, string[] columns, params ReportCondition[] conditions)
+        => new(Text.T("Reports.Usual." + key), null, kind, columns, conditions, null, ReportSchedule.None, null);
+
     public static async Task<Outcome<string>> DeleteAsync(AppDbContext db, Actor actor, long id, CancellationToken ct = default)
     {
         if (!actor.Can(Permission.ReportsManage) || await db.Reports.FirstOrDefaultAsync(x => x.Id == id, ct) is not { } r)
@@ -221,7 +251,7 @@ public static class ReportService
                     .Select(x => new Dictionary<string, object?>
                     {
                         ["name"] = x.Client, ["patch"] = x.Title, ["kb"] = x.Kb, ["class"] = Text.T("Patches.Class." + x.Class), ["severity"] = x.Severity is null ? null : Text.T("Patches.Severity." + x.Severity),
-                        ["patchState"] = Text.T("Patches.State." + x.State), ["since"] = x.CreateDate, ["installed"] = x.InstalledDate, ["approval"] = Text.T("Patches.Approval." + x.Approval), ["error"] = x.Error,
+                        ["patchState"] = Text.T("Patches.State." + x.State.ToString().ToLowerInvariant()), ["since"] = x.CreateDate, ["installed"] = x.InstalledDate, ["approval"] = Text.T("Patches.Approval." + x.Approval), ["error"] = x.Error,
                     });
             case ReportKind.Findings:
                 return (await db.Findings.AsNoTracking().Include(f => f.ComplianceRule).Where(f => clients.Select(c => c.Id).Contains(f.ClientId)).OrderBy(f => f.Client!.Name).Take(Load)

@@ -1,4 +1,5 @@
 using System.Globalization;
+using MatHub.Data;
 using MatHub.Localization;
 using MatHub.Services;
 using MatPlatform;
@@ -18,7 +19,8 @@ namespace MatHub.Pages.Account;
 /// in without linking anything; Cancel deletes the pending link.
 /// </summary>
 [EnableRateLimiting("signin")]
-public sealed class LoginModel(AccountService accounts, SessionService sessions, ExternalSignInService externalSignIn, MatPlatformSettings platform, ILogger<LoginModel> logger)
+public sealed class LoginModel(
+    AccountService accounts, SessionService sessions, ExternalSignInService externalSignIn, TwoFactorService twoFactor, MatPlatformSettings platform, ILogger<LoginModel> logger)
     : PageModel
 {
     [BindProperty] public string Email { get; set; } = string.Empty;
@@ -26,6 +28,13 @@ public sealed class LoginModel(AccountService accounts, SessionService sessions,
     [BindProperty] public string Password { get; set; } = string.Empty;
 
     [BindProperty] public bool Remember { get; set; } = true;
+
+    /// <summary>The second step: the password was right, the code of the app is asked for (sealed, good for five minutes).</summary>
+    [BindProperty] public string Ticket { get; set; } = string.Empty;
+
+    [BindProperty] public string Code { get; set; } = string.Empty;
+
+    public bool CodeStep => Ticket.Length > 0;
 
     [BindProperty(SupportsGet = true)] public string ReturnUrl { get; set; } = string.Empty;
 
@@ -100,6 +109,43 @@ public sealed class LoginModel(AccountService accounts, SessionService sessions,
             return Page();
         }
 
+        if (result.CodeNeeded)
+        {
+            Ticket = twoFactor.BeginStep(user);
+            return Page();
+        }
+
+        return await EnterAsync(user, ct);
+    }
+
+    /// <summary>The second step: the code of the app or a recovery code.</summary>
+    public async Task<IActionResult> OnPostCodeAsync(CancellationToken ct)
+    {
+        Prepare();
+        var result = await twoFactor.FinishStepAsync(Ticket, Code, ct);
+        if (result.User is { } user)
+        {
+            return await EnterAsync(user, ct);
+        }
+
+        CanRegister = (await accounts.SettingsAsync()).RegistrationOpen;
+        if (result.Error is null)
+        {
+            // the step is over (five minutes): from the start
+            Ticket = string.Empty;
+            ModelState.Clear();
+            ModelState.AddModelError(nameof(Email), Text.T("TwoFactor.Expired"));
+        }
+        else
+        {
+            ModelState.AddModelError(nameof(Code), result.Error);
+        }
+
+        return Page();
+    }
+
+    private async Task<IActionResult> EnterAsync(User user, CancellationToken ct)
+    {
         // A pending link of MatIdentity is only ever for the account that matched; it is deleted either way.
         string? identityToken = null;
         string? identitySessionId = null;

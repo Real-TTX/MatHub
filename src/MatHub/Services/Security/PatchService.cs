@@ -304,6 +304,10 @@ public static class PatchService
         return Outcome<PatchRing>.Success(ring);
     }
 
+    /// <summary>The ring to start with: every client gets security and critical updates and definitions by itself, three days after they turned up.</summary>
+    public static Task<Outcome<PatchRing>> AddUsualRingAsync(AppDbContext db, Actor actor, CancellationToken ct = default)
+        => SaveRingAsync(db, actor, null, new RingForm(Localization.Text.T("Rings.Usual.Name"), null, [], [PatchClasses.Security, PatchClasses.Critical, PatchClasses.Definition], 3, RebootBehaviour.Ask, 48, true, true, 100), ct);
+
     public static async Task<Outcome<string>> DeleteRingAsync(AppDbContext db, Actor actor, long id, CancellationToken ct = default)
     {
         if (!actor.Can(Permission.PatchesManage) || !actor.ReachesAll || await db.PatchRings.FirstOrDefaultAsync(r => r.Id == id, ct) is not { } ring)

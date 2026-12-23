@@ -1,0 +1,73 @@
+@page "/compliance/edit"
+@model MatHub.Pages.Compliance.EditModel
+@{
+    ViewData["Title"] = Model.IsNew ? L["Compliance.New"].Value : Model.Title;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Compliance.Title"].Value, "/compliance"), (Model.IsNew ? L["Common.New"].Value : Model.Title, null) };
+    var off = !Model.CanManage;
+}
+
+<div class="mat-cols">
+    <div class="mat-col-12 mat-col-lg-7">
+        <form class="mat-form" method="post" novalidate>
+            <partial name="_FormSummary" model="ViewData.ModelState" />
+            <div class="mat-card">
+                <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("shield")@L["Compliance.RuleOne"]</h2></div>
+                <div class="mat-card__body mat-form">
+                    <mh-field name="Kind" kind="select" label="@L["Compliance.Kind"]" value="@Model.Kind.ToString()" options="Model.Kinds" picker="search" disabled="@off" />
+                    <mh-field name="Number" kind="number" label="@L["Compliance.Number"]" value="@Model.Number" min="0" max="10000" show-if="Kind" show-value="@Model.NumberKinds" disabled="@off" />
+                    <mh-field name="Word" label="@L["Compliance.Word"]" value="@Model.Word" maxlength="200" show-if="Kind" show-value="@Model.TextKinds" hint="@L["Compliance.Word.Hint"]" disabled="@off" />
+                    <mh-field name="Severity" kind="radios" label="@L["Patches.Col.Severity"]" value="@Model.Severity.ToString()" options="Model.Severities" disabled="@off" />
+                    <mh-field name="Groups" kind="select" label="@L["Groups.Title"]" value="@Model.Groups" options="Model.GroupChoices" picker="multiple search" optional placeholder="@L["Rings.Everybody"]" disabled="@off" />
+                    <mh-field name="Name" label="@L["Compliance.OwnName"]" value="@Model.Name" maxlength="200" optional disabled="@off" />
+                    <mh-field name="IsActive" kind="switch" label="@L["Common.Active"]" value="@Model.IsActive.ToString()" disabled="@off" />
+                </div>
+            </div>
+            <div class="mat-card">
+                <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("wrench")@L["Compliance.Reaction"]</h2></div>
+                <div class="mat-card__body mat-form">
+                    <mh-field name="ScriptId" kind="select" label="@L["Compliance.Repair"]" value="@Model.ScriptId" options="Model.ScriptChoices" picker="search" optional hint="@L["Compliance.Repair.Hint"]" disabled="@(off || !Model.CanRepair)" />
+                    <mh-field name="Alert" kind="switch" label="@L["Compliance.Alert"]" value="@Model.Alert.ToString()" hint="@L["Compliance.Alert.Hint"]" disabled="@off" />
+                </div>
+            </div>
+            @if (off)
+            {
+                <mh-buttons back="/compliance" />
+            }
+            else
+            {
+                <mh-buttons save="@L[Model.IsNew ? "Common.Create" : "Common.Save"]" back="/compliance" delete-handler="@(Model.IsNew ? null : "Delete")" delete-label="@L["Common.Delete"]" delete-confirm="@L["Compliance.DeleteConfirm", Model.Title]" />
+            }
+        </form>
+    </div>
+    @if (!Model.IsNew)
+    {
+        <div class="mat-col-12 mat-col-lg-5">
+            <section class="mat-card mat-card--flush" aria-labelledby="failed-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="failed-title">@Ui.Icon("alert")@L["Compliance.Failed"] <span class="mat-badge mat-badge--soft">@Model.Findings.Count</span></h2></div>
+                <div class="mat-card__body">
+                    @if (Model.Findings.Count == 0)
+                    {
+                        <div class="mat-empty"><span class="mat-empty__icon">@Ui.Icon("check-circle")</span><p class="mat-empty__title">@L["Compliance.AllGood"]</p></div>
+                    }
+                    else
+                    {
+                        <ul class="mat-itemlist mat-itemlist--lines-inset">
+                            @foreach (var f in Model.Findings.Take(50))
+                            {
+                                <li class="mat-item"><a class="mat-item__main" href="/clients/@f.ClientId/security">
+                                    <span class="mat-item__lead">@Ui.Icon("monitor")</span>
+                                    <span class="mat-item__body"><span class="mat-item__title">@f.Client</span><span class="mat-item__text">@if (f.Detail is not null) { <span>@f.Detail · </span> }@Ui.When(f.Since, Model.Zone)</span></span>
+                                    <span class="mat-item__chevron">@Ui.Icon("chevron-right")</span>
+                                </a></li>
+                            }
+                        </ul>
+                        @if (Model.Findings.Count > 50)
+                        {
+                            <p class="mat-hint"><a href="/clients?rule=@Model.Id">@L["Compliance.ShowDevices"]</a></p>
+                        }
+                    }
+                </div>
+            </section>
+        </div>
+    }
+</div>

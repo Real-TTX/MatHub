@@ -147,15 +147,12 @@ public sealed class NewModel(AppDbContext db) : AppPageModel
         return LocalRedirect($"/jobs/{outcome.Value.Id}");
     }
 
-    private static List<long> Ids(string text) => text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-        .Select(v => long.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : 0).Where(id => id > 0).Distinct().ToList();
-
     private async Task LoadAsync()
     {
         var actor = Me.Actor;
         var ct = HttpContext.RequestAborted;
         Kinds = Enum.GetValues<JobKind>()
-            .Where(k => actor.Can(JobService.PermissionFor(k)) && k != JobKind.WingetUpgrade)
+            .Where(k => actor.Can(JobService.PermissionFor(k)) && k is not (JobKind.WingetUpgrade or JobKind.PatchInstall or JobKind.PatchRestart))
             .Select(k => new Choice(k.ToString(), Text.T("Jobs.Kind." + k), Text.T("Jobs.Kind." + k + ".Hint")))
             .ToList();
         ScriptChoices = (await ScriptService.ChoicesAsync(db, actor, ct)).Select(x => new Choice(x.Id.ToString(CultureInfo.InvariantCulture), x.Name)).ToList();

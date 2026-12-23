@@ -39,6 +39,20 @@
                     <mh-field name="Groups" kind="select" label="@L["Groups.Title"]" value="@Model.Groups" options="Model.GroupChoices" picker="multiple search" optional hint="@L["Clients.Groups.Hint"]" disabled="@(!Model.CanManage)" />
                 </div>
             </div>
+            <div class="mat-card">
+                <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("tag")@L["Clients.Asset"]</h2></div>
+                <div class="mat-card__body mat-form">
+                    <div class="mat-cols">
+                        <div class="mat-col-12 mat-col-md-6"><mh-field name="InventoryNumber" label="@L["Clients.Column.inventory"]" value="@Model.InventoryNumber" maxlength="80" optional disabled="@(!Model.CanManage)" /></div>
+                        <div class="mat-col-12 mat-col-md-6"><mh-field name="AssignedTo" label="@L["Clients.AssignedTo"]" value="@Model.AssignedTo" maxlength="200" optional disabled="@(!Model.CanManage)" /></div>
+                        <div class="mat-col-12 mat-col-md-6"><mh-field name="Location" label="@L["Clients.Location"]" value="@Model.Location" maxlength="200" optional disabled="@(!Model.CanManage)" /></div>
+                        <div class="mat-col-12 mat-col-md-6"><mh-field name="CostCenter" label="@L["Clients.CostCenter"]" value="@Model.CostCenter" maxlength="80" optional disabled="@(!Model.CanManage)" /></div>
+                        <div class="mat-col-12 mat-col-md-6"><mh-field name="PurchaseDate" kind="date" label="@L["Clients.PurchaseDate"]" value="@Model.PurchaseDate" optional disabled="@(!Model.CanManage)" /></div>
+                        <div class="mat-col-12 mat-col-md-6"><mh-field name="WarrantyDate" kind="date" label="@L["Clients.WarrantyDate"]" value="@Model.WarrantyDate" optional disabled="@(!Model.CanManage)" /></div>
+                        <div class="mat-col-12"><mh-field name="Supplier" label="@L["Clients.Supplier"]" value="@Model.Supplier" maxlength="200" optional disabled="@(!Model.CanManage)" /></div>
+                    </div>
+                </div>
+            </div>
             @if (Model.CanManage)
             {
                 <mh-buttons save="@L["Common.Save"]" back="/clients" delete-handler="Delete" delete-label="@L["Clients.Delete"]" delete-confirm="@L["Clients.DeleteConfirm", c.Name]" />

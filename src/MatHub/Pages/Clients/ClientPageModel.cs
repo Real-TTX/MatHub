@@ -1,4 +1,5 @@
 using MatHub.Data;
+using MatHub.Services;
 using MatHub.Services.Access;
 using MatHub.Services.Clients;
 using Microsoft.AspNetCore.Mvc;
@@ -24,6 +25,12 @@ public abstract class ClientPageModel(AppDbContext db) : AppPageModel
 
     public bool CanSeeJobs => Me.Can(Permission.JobsView);
 
+    /// <summary>The live tab: a permission of its own.</summary>
+    public bool CanLive => Me.Can(Permission.ClientsRemote) && Client.Status == ClientStatus.Active;
+
+    /// <summary>The address of the remote access of the installation for this computer, or null.</summary>
+    public string? RemoteUrl { get; private set; }
+
     protected async Task<bool> LoadClientAsync()
     {
         if (await ClientService.GetAsync(db, Me.Actor, Id, HttpContext.RequestAborted) is not { } detail)
@@ -32,6 +39,11 @@ public abstract class ClientPageModel(AppDbContext db) : AppPageModel
         }
 
         Detail = detail;
+        if (CanLive)
+        {
+            RemoteUrl = ClientPreview.RemoteLink((await HttpContext.RequestServices.GetRequiredService<InstanceService>().HubSettingsAsync()).RemoteUrl, Client);
+        }
+
         return true;
     }
 }

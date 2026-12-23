@@ -133,6 +133,12 @@ public static class Dates
 
     public static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
+    /// <summary>The value of a date field that may be empty.</summary>
+    public static string Iso(DateOnly? date) => date is { } d ? Iso(d) : string.Empty;
+
+    /// <summary>A day in the language of the page ("24.12.2026"); "–" without one.</summary>
+    public static string Day(DateOnly? date) => date is { } d ? d.ToString("d", CultureInfo.CurrentUICulture) : "–";
+
     public static DateOnly? ParseIso(string? text)
         => DateOnly.TryParseExact(text?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
 

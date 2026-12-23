@@ -7,7 +7,7 @@
     var c = Model.Client;
 }
 <div class="mh-client-head">
-    <partial name="_ClientState" model="(c.Status, Model.Detail.Online)" />
+    <partial name="_ClientFlags" model="Model.Detail" />
     <span class="mh-muted">@Ui.Os(c.OperatingSystem)</span>
     @if (c.LastSeenDate is { } seen)
     {
@@ -17,14 +17,30 @@
     {
         <a class="mat-tag" data-colour="@g.Colour" href="/clients?group=@g.Id">@g.Name</a>
     }
+    <span class="mh-client-head__end">
+        @if (Model.RemoteUrl is { } remote)
+        {
+            <a class="mat-btn mat-btn--secondary mat-btn--sm" href="@remote" target="_blank" rel="noopener">@Ui.Icon("tv")<span>@L["Clients.Remote"]</span></a>
+        }
+        @if (Model.CanRun)
+        {
+            <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/jobs/new?client=@c.Id">@Ui.Icon("play")<span>@L["Clients.Run"]</span></a>
+        }
+    </span>
 </div>
 <mh-tabs label="@L["Clients.Tabs"]">
     <mh-tab href="/clients/@c.Id" active="@(active == "general")">@L["Clients.Tab.General"]</mh-tab>
+    <mh-tab href="/clients/@c.Id/security" active="@(active == "security")">@L["Clients.Tab.Security"]@if (c.WorstFinding >= RuleSeverity.Warning) { <span class="mat-badge mat-badge--@(c.WorstFinding == RuleSeverity.Critical ? "error" : "warn")">@c.Findings</span> }</mh-tab>
+    <mh-tab href="/clients/@c.Id/patches" active="@(active == "patches")">@L["Patches.Title"]@if (c.PatchesMissing > 0) { <span class="mat-badge mat-badge--@(c.PatchesSecurity > 0 ? "warn" : "soft")">@c.PatchesMissing</span> }</mh-tab>
     <mh-tab href="/clients/@c.Id/inventory" active="@(active == "inventory")">@L["Clients.Tab.Inventory"]</mh-tab>
     <mh-tab href="/clients/@c.Id/software" active="@(active == "software")">@L["Clients.Tab.Software"]</mh-tab>
     @if (Model.CanSeeJobs)
     {
         <mh-tab href="/clients/@c.Id/jobs" active="@(active == "jobs")">@L["Clients.Tab.Jobs"]</mh-tab>
+    }
+    @if (Model.CanLive)
+    {
+        <mh-tab href="/clients/@c.Id/live" active="@(active == "live")">@L["Live.Title"]</mh-tab>
     }
     <mh-tab href="/clients/@c.Id/activity" active="@(active == "activity")">@L["Clients.Tab.Activity"]</mh-tab>
 </mh-tabs>

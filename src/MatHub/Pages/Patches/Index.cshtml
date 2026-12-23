@@ -1,0 +1,77 @@
+@page "/patches"
+@model MatHub.Pages.Patches.IndexModel
+@{
+    ViewData["Title"] = L["Patches.Title"].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Patches.Title"].Value, null) };
+    ViewData["Width"] = "wide";
+}
+
+<partial name="_PatchTabs" model="@("patches")" />
+
+@if (Model.NoRing)
+{
+    <div class="mat-alert mat-alert--info mh-mb" role="status">
+        @Ui.Icon("info")
+        <div class="mat-alert__body">
+            <strong class="mat-alert__title">@L["Rings.None.Title"]</strong>
+            <p>@L["Rings.None.Text"]</p>
+            <div class="mat-alert__actions"><a class="mat-btn mat-btn--primary mat-btn--sm" href="/patches/rings">@Ui.Icon("layers")<span>@L["Rings.Title"]</span></a></div>
+        </div>
+    </div>
+}
+
+<div class="mat-list">
+    <partial name="_Toolbar" model="Model.Toolbar" />
+    @if (Model.Items.Count == 0)
+    {
+        var first = Model.Toolbar.Total == 0;
+        <partial name="_Empty" model="@(new EmptyStateModel("windows", L[first ? "Patches.Empty" : "Patches.NoMatch"].Value, L[first ? "Patches.EmptyText" : "Lists.ChangeTools"].Value, false, null, null, Model.Toolbar.UrlReset()))" />
+    }
+    else
+    {
+        <form method="post" class="mat-stack" data-selectable>
+            <input type="hidden" name="ReturnUrl" value="@Model.Here" />
+            @if (Model.CanDecide)
+            {
+                <div class="mat-bulk" data-bulk-bar hidden role="status">
+                    <span class="mat-bulk__count">@Html.Raw(L["Clients.Selected", "<strong data-bulk-count>0</strong>"].Value)</span>
+                    <button type="submit" class="mat-btn mat-btn--primary mat-btn--sm" formaction="@Model.DecideUrl("Approved")">@Ui.Icon("check")<span>@L["Patches.Approve"]</span></button>
+                    <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" formaction="@Model.DecideUrl("Declined")">@Ui.Icon("x")<span>@L["Patches.Decline"]</span></button>
+                    <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" formaction="@Model.DecideUrl("Open")">@Ui.Icon("undo")<span>@L["Patches.Reopen"]</span></button>
+                </div>
+            }
+            <mh-table caption="@L["Patches.Title"]">
+                <thead>
+                    <tr>
+                        @if (Model.CanDecide) { <th scope="col" class="mh-select"><input type="checkbox" data-select-all aria-label="@L["Patches.SelectAll"]" /></th> }
+                        <th scope="col">@L["Patches.Col.Title"]</th><th scope="col">@L["Patches.Col.Class"]</th><th scope="col" class="mat-hide-md">@L["Patches.Col.Severity"]</th>
+                        <th scope="col">@L["Patches.Col.Decision"]</th><th scope="col" class="mat-num">@L["Patches.Col.Missing"]</th><th scope="col" class="mat-num mat-hide-sm">@L["Patches.Col.Failed"]</th><th scope="col" class="mat-num mat-hide-md">@L["Patches.Col.Installed"]</th><th scope="col" class="mat-hide-md">@L["Patches.Col.Released"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in Model.Items)
+                    {
+                        <tr>
+                            @if (Model.CanDecide) { <td data-label="@L["Common.Select"]" class="mh-select"><input type="checkbox" name="ids" value="@p.Id" data-select-row aria-label="@L["Common.SelectNamed", p.Title]" /></td> }
+                            <td data-label="@L["Patches.Col.Title"]" class="mat-table__primary"><a href="/patches/@p.Id">@p.Title</a></td>
+                            <td data-label="@L["Patches.Col.Class"]"><partial name="_PatchClass" model="p.Class" /></td>
+                            <td data-label="@L["Patches.Col.Severity"]" class="mat-hide-md">@if (p.Severity is not null) { @L["Patches.Severity." + p.Severity] } else { <span class="mh-muted">–</span> }</td>
+                            <td data-label="@L["Patches.Col.Decision"]"><partial name="_PatchApproval" model="p.Approval" /></td>
+                            <td data-label="@L["Patches.Col.Missing"]" class="mat-num mat-table__keep-label">@if (p.Missing > 0) { <a class="mh-pill-link" href="/clients?patch=@p.Id"><span class="mat-pill mat-pill--warn">@p.Missing</span></a> } else { <span class="mh-muted">0</span> }</td>
+                            <td data-label="@L["Patches.Col.Failed"]" class="mat-num mat-hide-sm">@if (p.Failed > 0) { <span class="mat-pill mat-pill--error">@p.Failed</span> } else { <span class="mh-muted">0</span> }</td>
+                            <td data-label="@L["Patches.Col.Installed"]" class="mat-num mat-hide-md">@p.Installed</td>
+                            <td data-label="@L["Patches.Col.Released"]" class="mat-hide-md mh-nowrap">@Dates.Day(p.Released is { } r ? DateOnly.FromDateTime(r) : null)</td>
+                        </tr>
+                    }
+                </tbody>
+            </mh-table>
+        </form>
+    }
+    <partial name="_Pager" model="Model.Pager" />
+    @if (Model.CanManage)
+    {
+        <div class="mat-actions">
+            <form method="post" asp-page-handler="Scan"><button type="submit" class="mat-btn mat-btn--secondary">@Ui.Icon("refresh")<span>@L["Patches.ScanAll"]</span></button></form>
+        </div>
+    }
+</div>

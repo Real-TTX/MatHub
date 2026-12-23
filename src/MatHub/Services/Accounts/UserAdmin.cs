@@ -13,7 +13,7 @@ public sealed record UserCriteria(string? Search, string? Role, string? State, s
 public sealed record UserList(List<UserRow> Items, int Total, int Matching);
 
 /// <param name="IdentityPermissions">The permissions MatIdentity added at the last sign-in (comma separated; empty: none).</param>
-public sealed record UserDetail(long Id, string DisplayName, string Email, UserRole Role, bool IsActive, long? AccessRoleId, string IdentityPermissions, bool LinkedWithIdentity);
+public sealed record UserDetail(long Id, string DisplayName, string Email, UserRole Role, bool IsActive, long? AccessRoleId, string IdentityPermissions, bool LinkedWithIdentity, bool TwoFactor);
 
 /// <summary>What the edit page of a user sends (not yet checked); <see cref="AccessRoleId"/> is the role of a user (an administrator needs none).</summary>
 public sealed record UserInput(string DisplayName, string Email, UserRole Role, bool IsActive, string Password, long? AccessRoleId = null);
@@ -107,7 +107,7 @@ public static class UserAdmin
         }
 
         return await db.Users.AsNoTracking().Where(u => u.Id == id)
-            .Select(u => new UserDetail(u.Id, u.DisplayName, u.Email, u.Role, u.IsActive, u.AccessRoleId, u.IdentityPermissions, u.ExternalSubject != null))
+            .Select(u => new UserDetail(u.Id, u.DisplayName, u.Email, u.Role, u.IsActive, u.AccessRoleId, u.IdentityPermissions, u.ExternalSubject != null, u.TotpSecretProtected != null))
             .FirstOrDefaultAsync(ct);
     }
 

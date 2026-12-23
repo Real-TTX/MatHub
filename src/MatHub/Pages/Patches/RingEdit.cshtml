@@ -1,0 +1,49 @@
+@page "/patches/rings/edit"
+@model MatHub.Pages.Patches.RingEditModel
+@{
+    ViewData["Title"] = Model.IsNew ? L["Rings.New"].Value : Model.Name;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Patches.Title"].Value, "/patches"), (L["Rings.Title"].Value, "/patches/rings"), (Model.IsNew ? L["Common.New"].Value : Model.Name, null) };
+    ViewData["Width"] = "narrow";
+    var off = !Model.CanManage;
+}
+
+<form class="mat-form" method="post" novalidate>
+    <partial name="_FormSummary" model="ViewData.ModelState" />
+    <div class="mat-card">
+        <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("layers")@L["Rings.Who"]</h2></div>
+        <div class="mat-card__body mat-form">
+            <mh-field name="Name" label="@L["Common.Name"]" required value="@Model.Name" maxlength="120" msg-required="@L["Common.NameRequired"]" disabled="@off" />
+            <mh-field name="Description" label="@L["Common.Description"]" value="@Model.Description" maxlength="1000" optional disabled="@off" />
+            <mh-field name="Groups" kind="select" label="@L["Groups.Title"]" value="@Model.Groups" options="Model.GroupChoices" picker="multiple search" optional placeholder="@L["Rings.Everybody"]" hint="@L["Rings.Groups.Hint"]" disabled="@off" />
+            <mh-field name="SortOrder" kind="number" label="@L["Kiosk.Field.SortOrder"]" value="@Model.SortOrder.ToString()" min="0" max="9999" hint="@L["Rings.Order.Hint"]" disabled="@off" />
+        </div>
+    </div>
+    <div class="mat-card">
+        <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("download")@L["Rings.What"]</h2></div>
+        <div class="mat-card__body mat-form">
+            <fieldset class="mat-field mat-fieldset">
+                <legend class="mat-legend">@L["Rings.Auto"]</legend>
+                <div class="mat-checks mat-checks--inline">
+                    @foreach (var c in MatHub.Protocol.PatchClasses.All)
+                    {
+                        <label class="mat-check"><input type="checkbox" id="auto-@c" name="AutoClasses" value="@c" checked="@Model.AutoClasses.Contains(c)" disabled="@off" /><span class="mat-check__text">@L["Patches.Class." + c]</span></label>
+                    }
+                </div>
+                <span class="mat-hint">@L["Rings.Auto.Hint"]</span>
+            </fieldset>
+            <mh-field name="DelayDays" kind="number" label="@L["Rings.DelayDays"]" value="@Model.DelayDays.ToString()" min="0" max="365" hint="@L["Rings.DelayDays.Hint"]" disabled="@off" />
+            <mh-field name="Reboot" kind="radios" label="@L["Rings.Reboot"]" value="@Model.Reboot.ToString()" options="Model.Reboots" disabled="@off" />
+            <mh-field name="RebootDeadlineHours" kind="number" label="@L["Rings.Deadline"]" value="@Model.RebootDeadlineHours.ToString()" min="1" max="720" show-if="Reboot" show-value="Ask" disabled="@off" />
+            <mh-field name="ManageWindowsUpdate" kind="switch" label="@L["Rings.Manage"]" value="@Model.ManageWindowsUpdate.ToString()" hint="@L["Rings.Manage.Hint"]" disabled="@off" />
+            <mh-field name="IsActive" kind="switch" label="@L["Common.Active"]" value="@Model.IsActive.ToString()" disabled="@off" />
+        </div>
+    </div>
+    @if (off)
+    {
+        <mh-buttons back="/patches/rings" />
+    }
+    else
+    {
+        <mh-buttons save="@L[Model.IsNew ? "Common.Create" : "Common.Save"]" back="/patches/rings" delete-handler="@(Model.IsNew ? null : "Delete")" delete-label="@L["Common.Delete"]" delete-confirm="@L["Rings.DeleteConfirm", Model.Name]" />
+    }
+</form>

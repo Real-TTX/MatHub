@@ -1,0 +1,48 @@
+@page "/patches/rings"
+@model MatHub.Pages.Patches.RingsModel
+@{
+    ViewData["Title"] = L["Rings.Title"].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Patches.Title"].Value, "/patches"), (L["Rings.Title"].Value, null) };
+}
+
+<partial name="_PatchTabs" model="@("rings")" />
+
+<div class="mat-list">
+    @if (Model.Items.Count == 0)
+    {
+        <div class="mat-empty">
+            <span class="mat-empty__icon">@Ui.Icon("layers")</span>
+            <p class="mat-empty__title">@L["Rings.Empty"]</p>
+            <p>@L["Rings.EmptyText"]</p>
+            @if (Model.CanManage)
+            {
+                <form method="post" asp-page-handler="Usual"><button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("sparkles")<span>@L["Rings.Usual"]</span></button></form>
+            }
+        </div>
+    }
+    else
+    {
+        <mh-table caption="@L["Rings.Title"]">
+            <thead><tr><th scope="col">@L["Common.Name"]</th><th scope="col">@L["Rings.Groups"]</th><th scope="col">@L["Rings.Auto"]</th><th scope="col" class="mat-hide-sm">@L["Rings.Delay"]</th><th scope="col" class="mat-hide-md">@L["Rings.Reboot"]</th><th scope="col" class="mat-num">@L["Clients.Title"]</th><th scope="col">@L["Common.State"]</th></tr></thead>
+            <tbody>
+                @foreach (var row in Model.Items)
+                {
+                    var r = row.Ring;
+                    <tr>
+                        <td data-label="@L["Common.Name"]" class="mat-table__primary"><a href="/patches/rings/edit?id=@r.Id">@r.Name</a>@if (r.Description is not null) { <span class="mh-subline">@r.Description</span> }</td>
+                        <td data-label="@L["Rings.Groups"]">@Model.GroupText(r.GroupIds)</td>
+                        <td data-label="@L["Rings.Auto"]">@if (r.AutoClasses.Length == 0) { <span class="mh-muted">@L["Rings.OnlyApproved"]</span> } else { foreach (var c in r.AutoClasses.Split(',')) { <partial name="_PatchClass" model="c" /> <text> </text> } }</td>
+                        <td data-label="@L["Rings.Delay"]" class="mat-hide-sm mh-nowrap">@L[r.DelayDays == 1 ? "Rings.Days.One" : "Rings.Days", r.DelayDays]</td>
+                        <td data-label="@L["Rings.Reboot"]" class="mat-hide-md">@L["Rings.Reboot." + r.Reboot]</td>
+                        <td data-label="@L["Clients.Title"]" class="mat-num">@row.Clients@if (row.Open > 0) { <span class="mh-subline">@L["Rings.Open", row.Open]</span> }</td>
+                        <td data-label="@L["Common.State"]"><span class="mat-pill mat-pill--@(r.IsActive ? "ok" : "plain")">@L[r.IsActive ? "Kiosk.Active" : "Kiosk.Inactive"]</span></td>
+                    </tr>
+                }
+            </tbody>
+        </mh-table>
+    }
+    @if (Model.CanManage)
+    {
+        <div class="mat-actions"><a class="mat-btn mat-btn--@(Model.Items.Count == 0 ? "secondary" : "primary")" href="/patches/rings/edit">@Ui.Icon("plus")<span>@L["Rings.New"]</span></a></div>
+    }
+</div>

@@ -21,6 +21,20 @@ public sealed class EditModel(AppDbContext db) : ClientPageModel(db)
     /// <summary>The static groups, joined by ", " (the select with several choices).</summary>
     [BindProperty] public string Groups { get; set; } = string.Empty;
 
+    [BindProperty] public string InventoryNumber { get; set; } = string.Empty;
+
+    [BindProperty] public string AssignedTo { get; set; } = string.Empty;
+
+    [BindProperty] public string Location { get; set; } = string.Empty;
+
+    [BindProperty] public string CostCenter { get; set; } = string.Empty;
+
+    [BindProperty] public string Supplier { get; set; } = string.Empty;
+
+    [BindProperty] public string PurchaseDate { get; set; } = string.Empty;
+
+    [BindProperty] public string WarrantyDate { get; set; } = string.Empty;
+
     public List<Choice> GroupChoices { get; private set; } = [];
 
     public async Task<IActionResult> OnGetAsync()
@@ -32,6 +46,13 @@ public sealed class EditModel(AppDbContext db) : ClientPageModel(db)
 
         Description = Client.Description ?? string.Empty;
         Tags = Client.Tags.Replace(",", ", ", StringComparison.Ordinal);
+        InventoryNumber = Client.InventoryNumber ?? string.Empty;
+        AssignedTo = Client.AssignedTo ?? string.Empty;
+        Location = Client.Location ?? string.Empty;
+        CostCenter = Client.CostCenter ?? string.Empty;
+        Supplier = Client.Supplier ?? string.Empty;
+        PurchaseDate = Dates.Iso(Client.PurchaseDate);
+        WarrantyDate = Dates.Iso(Client.WarrantyDate);
         Groups = string.Join(", ", Detail.Groups.Where(g => g.Kind == GroupKind.Static).Select(g => g.Id));
         return Page();
     }
@@ -40,7 +61,12 @@ public sealed class EditModel(AppDbContext db) : ClientPageModel(db)
     {
         var ids = Groups.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(v => long.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : 0).Where(id => id > 0).ToList();
-        var outcome = await ClientService.SaveAsync(Db, Me.Actor, Id, new ClientForm(Description, Tags, ids), HttpContext.RequestAborted);
+        var form = new ClientForm(Description, Tags, ids)
+        {
+            InventoryNumber = InventoryNumber, AssignedTo = AssignedTo, Location = Location, CostCenter = CostCenter, Supplier = Supplier,
+            PurchaseDate = Dates.ParseIso(PurchaseDate), WarrantyDate = Dates.ParseIso(WarrantyDate),
+        };
+        var outcome = await ClientService.SaveAsync(Db, Me.Actor, Id, form, HttpContext.RequestAborted);
         if (outcome.NotAllowed)
         {
             return NotFound();

@@ -9,7 +9,7 @@ namespace MatHub.Pages.Clients;
 public sealed class InventoryModel(AppDbContext db) : ClientPageModel(db)
 {
     private sealed record Stored(List<DiskInfo>? Disks, List<NetworkInfo>? Network, string? BiosVersion, DateTime? BiosDate, int? ProcessorCores, int? ProcessorThreads,
-        List<string>? Graphics, DateTime? OsInstallDate, bool? SecureBoot, string? Platform);
+        List<string>? Graphics, DateTime? OsInstallDate, bool? SecureBoot, string? Platform, List<PhysicalDiskInfo>? PhysicalDisks, BatteryInfo? Battery);
 
     /// <summary>What the inventory says about the hardware beyond the columns of the client.</summary>
     public sealed record HardwareFacts(string? BiosVersion, DateTime? BiosDate, int? ProcessorCores, int? ProcessorThreads, IReadOnlyList<string> Graphics, DateTime? OsInstallDate, bool? SecureBoot, string? Platform = null);
@@ -32,6 +32,10 @@ public sealed class InventoryModel(AppDbContext db) : ClientPageModel(db)
 
     public IReadOnlyList<NetworkInfo> Network { get; private set; } = [];
 
+    public IReadOnlyList<PhysicalDiskInfo> PhysicalDisks { get; private set; } = [];
+
+    public BatteryInfo? Battery { get; private set; }
+
     public async Task<IActionResult> OnGetAsync()
     {
         if (!await LoadClientAsync())
@@ -46,6 +50,8 @@ public sealed class InventoryModel(AppDbContext db) : ClientPageModel(db)
                 var stored = JsonSerializer.Deserialize<Stored>(Client.Inventory, new JsonSerializerOptions(JsonSerializerDefaults.Web));
                 Disks = stored?.Disks ?? [];
                 Network = stored?.Network ?? [];
+                PhysicalDisks = stored?.PhysicalDisks ?? [];
+                Battery = stored?.Battery;
                 if (stored is not null)
                 {
                     Hardware = new HardwareFacts(stored.BiosVersion, stored.BiosDate, stored.ProcessorCores, stored.ProcessorThreads, stored.Graphics ?? [], stored.OsInstallDate, stored.SecureBoot, stored.Platform);

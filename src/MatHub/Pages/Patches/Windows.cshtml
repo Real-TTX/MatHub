@@ -1,0 +1,37 @@
+@page "/patches/windows"
+@model MatHub.Pages.Patches.WindowsModel
+@{
+    ViewData["Title"] = L["Windows.Title"].Value;
+    ViewData["PageSub"] = L["Windows.Sub"].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Patches.Title"].Value, "/patches"), (L["Windows.Title"].Value, null) };
+}
+
+<partial name="_PatchTabs" model="@("windows")" />
+
+<div class="mat-list">
+    @if (Model.Items.Count == 0)
+    {
+        <partial name="_Empty" model="@(new EmptyStateModel("clock", L["Windows.Empty"].Value, L["Windows.EmptyText"].Value, Model.CanManage, "/patches/windows/edit", L["Windows.New"].Value))" />
+    }
+    else
+    {
+        <mh-table caption="@L["Windows.Title"]">
+            <thead><tr><th scope="col">@L["Common.Name"]</th><th scope="col">@L["Windows.When"]</th><th scope="col" class="mat-hide-sm">@L["Rings.Groups"]</th><th scope="col">@L["Common.State"]</th></tr></thead>
+            <tbody>
+                @foreach (var w in Model.Items)
+                {
+                    <tr>
+                        <td data-label="@L["Common.Name"]" class="mat-table__primary"><a href="/patches/windows/edit?id=@w.Id">@w.Name</a></td>
+                        <td data-label="@L["Windows.When"]">@Model.DayText(w.Days)<span class="mh-subline mat-mono">@Model.TimeText(w) · @w.TimeZone</span></td>
+                        <td data-label="@L["Rings.Groups"]" class="mat-hide-sm">@Model.GroupText(w.GroupIds)</td>
+                        <td data-label="@L["Common.State"]"><span class="mat-pill mat-pill--@(!w.IsActive ? "plain" : Model.Open(w) ? "ok" : "info")">@L[!w.IsActive ? "Kiosk.Inactive" : Model.Open(w) ? "Windows.OpenNow" : "Windows.Closed"]</span></td>
+                    </tr>
+                }
+            </tbody>
+        </mh-table>
+        @if (Model.CanManage)
+        {
+            <div class="mat-actions"><a class="mat-btn mat-btn--primary" href="/patches/windows/edit">@Ui.Icon("plus")<span>@L["Windows.New"]</span></a></div>
+        }
+    }
+</div>

@@ -1,0 +1,42 @@
+@page "/patches/windows/edit"
+@model MatHub.Pages.Patches.WindowEditModel
+@{
+    ViewData["Title"] = Model.IsNew ? L["Windows.New"].Value : Model.Name;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Patches.Title"].Value, "/patches"), (L["Windows.Title"].Value, "/patches/windows"), (Model.IsNew ? L["Common.New"].Value : Model.Name, null) };
+    ViewData["Width"] = "narrow";
+    var off = !Model.CanManage;
+}
+
+<form class="mat-form" method="post" novalidate>
+    <partial name="_FormSummary" model="ViewData.ModelState" />
+    <div class="mat-card">
+        <div class="mat-card__body mat-form">
+            <mh-field name="Name" label="@L["Common.Name"]" required value="@Model.Name" maxlength="120" msg-required="@L["Common.NameRequired"]" disabled="@off" />
+            <mh-field name="Groups" kind="select" label="@L["Groups.Title"]" value="@Model.Groups" options="Model.GroupChoices" picker="multiple search" optional placeholder="@L["Rings.Everybody"]" disabled="@off" />
+            <fieldset class="mat-field mat-fieldset" id="DayList">
+                <legend class="mat-legend">@L["Windows.Days"]</legend>
+                <div class="mat-checks mat-checks--inline">
+                    @foreach (var (bit, name) in MatHub.Pages.Patches.WindowsModel.Week(full: true))
+                    {
+                        <label class="mat-check"><input type="checkbox" id="day-@bit" name="DayList" value="@bit" checked="@Model.DayList.Contains(bit)" disabled="@off" /><span class="mat-check__text">@name</span></label>
+                    }
+                </div>
+                <span class="mat-error" aria-live="polite">@ViewData.ModelState["DayList"]?.Errors.FirstOrDefault()?.ErrorMessage</span>
+            </fieldset>
+            <div class="mat-cols">
+                <div class="mat-col-12 mat-col-md-6"><mh-field name="Start" kind="time" label="@L["Windows.Start"]" value="@Model.Start" disabled="@off" /></div>
+                <div class="mat-col-12 mat-col-md-6"><mh-field name="Hours" kind="number" label="@L["Windows.Hours"]" value="@Model.Hours" min="0.25" max="24" step="0.25" disabled="@off" /></div>
+            </div>
+            <mh-field name="TimeZone" kind="select" label="@L["Windows.TimeZone"]" value="@Model.TimeZone" options="Model.Zones" picker="search" disabled="@off" />
+            <mh-field name="IsActive" kind="switch" label="@L["Common.Active"]" value="@Model.IsActive.ToString()" disabled="@off" />
+        </div>
+    </div>
+    @if (off)
+    {
+        <mh-buttons back="/patches/windows" />
+    }
+    else
+    {
+        <mh-buttons save="@L[Model.IsNew ? "Common.Create" : "Common.Save"]" back="/patches/windows" delete-handler="@(Model.IsNew ? null : "Delete")" delete-label="@L["Common.Delete"]" delete-confirm="@L["Windows.DeleteConfirm", Model.Name]" />
+    }
+</form>

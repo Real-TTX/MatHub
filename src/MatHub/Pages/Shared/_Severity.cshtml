@@ -1,0 +1,3 @@
+@model RuleSeverity
+@* How heavy a finding is, as a pill, the same everywhere. *@
+<span class="mat-pill mat-pill--@(Model switch { RuleSeverity.Critical => "error", RuleSeverity.Warning => "warn", _ => "info" })">@L["Compliance.Severity." + Model]</span>

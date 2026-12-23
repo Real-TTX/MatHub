@@ -1,11 +1,31 @@
 @page "/clients"
 @model MatHub.Pages.Clients.IndexModel
+@using MatHub.Services.Clients
 @{
     ViewData["Title"] = L["Clients.Title"].Value;
     ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, null) };
+    ViewData["Width"] = "wide";
 }
 
-<div class="mat-list">
+<div class="mat-split" data-split data-sp-close="@L["Common.Dialog.Close"]" data-sp-open="@L["Clients.Preview.Open"]">
+<div class="mat-split__list mat-list">
+    @* the views (LIST-19): the ready ones and those the person saved *@
+    <nav class="mat-views" aria-label="@L["Views.Title"]" data-views>
+        <div class="mat-views__list">
+            @foreach (var v in Model.Views)
+            {
+                <a class="mat-views__item @(v.Active ? "is-active" : "")" href="@v.Url" aria-current="@(v.Active ? "page" : null)"><span>@v.Name</span>@if (v.Count is > 0) { <span class="mat-badge mat-badge--@(v.Tone ?? "soft")">@v.Count</span> }</a>
+            }
+        </div>
+        <div class="mat-views__tools">
+            <button type="button" class="mat-btn mat-btn--ghost mat-views__add" data-dialog-open="view-new" aria-haspopup="dialog">@Ui.Icon("plus")<span>@L["Views.New"]</span></button>
+            @if (Model.OwnViews.Count > 0)
+            {
+                <button type="button" class="mat-btn mat-btn--ghost mat-views__manage" data-dialog-open="view-manage" aria-haspopup="dialog">@Ui.Icon("settings")<span>@L["Views.Title"]</span></button>
+            }
+            <button type="button" class="mat-btn mat-btn--ghost mat-views__manage" data-dialog-open="view-columns" aria-haspopup="dialog">@Ui.Icon("columns")<span>@L["Views.Columns"]</span></button>
+        </div>
+    </nav>
     <partial name="_Toolbar" model="Model.Toolbar" />
 
     @if (Model.Items.Count == 0)
@@ -33,28 +53,56 @@
                         }
                         <th scope="col">@L["Common.Name"]</th>
                         <th scope="col">@L["Common.Status"]</th>
-                        <th scope="col" class="mat-hide-sm">@L["Clients.Col.System"]</th>
-                        <th scope="col" class="mat-hide-md">@L["Clients.Col.Address"]</th>
-                        <th scope="col" class="mat-hide-md">@L["Clients.Col.User"]</th>
-                        <th scope="col" class="mat-hide-sm">@L["Clients.Col.LastSeen"]</th>
-                        <th scope="col" class="mat-num">@L["Clients.Col.Updates"]</th>
+                        @foreach (var col in Model.Columns)
+                        {
+                            <th scope="col" class="@Model.CellClass(col)">@L["Clients.Column." + col]</th>
+                        }
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var c in Model.Items)
                     {
-                        <tr>
+                        var selected = Model.Preview?.Detail.Client.Id == c.Id;
+                        <tr data-split-key="@c.Id" data-split-url="/clients/@c.Id/preview" class="@(selected ? "is-selected" : null)" aria-current="@(selected ? "true" : null)">
                             @if (Model.CanRun)
                             {
                                 <td data-label="@L["Common.Select"]" class="mh-select"><input type="checkbox" name="client" value="@c.Id" data-select-row aria-label="@L["Common.SelectNamed", c.Name]" disabled="@(c.Status != ClientStatus.Active)" /></td>
                             }
                             <td data-label="@L["Common.Name"]" class="mat-table__primary"><a href="/clients/@c.Id"><span class="mh-name mh-nowrap">@Ui.Icon("monitor")@c.Name</span></a></td>
-                            <td data-label="@L["Common.Status"]"><partial name="_ClientState" model="(c.Status, c.Online)" /></td>
-                            <td data-label="@L["Clients.Col.System"]" class="mat-hide-sm mh-nowrap">@Ui.Os(c.OperatingSystem)</td>
-                            <td data-label="@L["Clients.Col.Address"]" class="mat-mono mat-hide-md">@c.IpAddresses?.Split(',')[0]</td>
-                            <td data-label="@L["Clients.Col.User"]" class="mat-hide-md">@c.LastUser</td>
-                            <td data-label="@L["Clients.Col.LastSeen"]" class="mat-hide-sm mh-nowrap">@Ui.When(c.LastSeen, Model.Zone, L["Common.Never"].Value)</td>
-                            <td data-label="@L["Clients.Col.Updates"]" class="mat-num mat-table__keep-label">@if (c.Updates > 0) { <a class="mh-pill-link" href="/clients/@c.Id/software?updates=1"><span class="mat-pill mat-pill--accent">@c.Updates</span></a> } else { <span class="mh-muted">0</span> }</td>
+                            <td data-label="@L["Common.Status"]" class="mh-nowrap"><partial name="_ClientState" model="(c.Status, c.Online)" />@if (c.RebootPending) { <span class="mat-pill mat-pill--warn mh-pill-icon" title="@L["Clients.RebootPending"]">@Ui.Icon("power")<span class="mat-sr-only">@L["Clients.RebootPending"]</span></span> }</td>
+                            @foreach (var col in Model.Columns)
+                            {
+                                <td data-label="@L["Clients.Column." + col]" class="@Model.CellClass(col)">
+                                    @switch (col)
+                                    {
+                                        case "os": <span class="mh-nowrap">@Ui.Os(c.OperatingSystem)</span> break;
+                                        case "build": <span class="mat-mono">@c.OsBuild</span> break;
+                                        case "user": @c.LastUser break;
+                                        case "assigned": @c.AssignedTo break;
+                                        case "seen": <span class="mh-nowrap">@Ui.When(c.LastSeen, Model.Zone, L["Common.Never"].Value)</span> break;
+                                        case "findings":
+                                            if (c.Findings > 0) { <a class="mh-pill-link" href="/clients/@c.Id/security"><span class="mat-pill mat-pill--@(c.Worst == RuleSeverity.Critical ? "error" : c.Worst == RuleSeverity.Warning ? "warn" : "info")">@c.Findings</span></a> }
+                                            else if (c.Scanned || c.Status == ClientStatus.Active) { <span class="mh-muted">0</span> }
+                                            break;
+                                        case "patches":
+                                            if (c.PatchesSecurity > 0) { <a class="mh-pill-link" href="/clients/@c.Id/patches"><span class="mat-pill mat-pill--warn" title="@L["Dashboard.MissingSecurity"]">@c.Patches</span></a> }
+                                            else if (c.Patches > 0) { <a class="mh-pill-link" href="/clients/@c.Id/patches"><span class="mat-pill mat-pill--plain">@c.Patches</span></a> }
+                                            else { <span class="mh-muted">@(c.Scanned ? "0" : "–")</span> }
+                                            break;
+                                        case "updates":
+                                            if (c.Updates > 0) { <a class="mh-pill-link" href="/clients/@c.Id/software?updates=1"><span class="mat-pill mat-pill--accent">@c.Updates</span></a> } else { <span class="mh-muted">0</span> }
+                                            break;
+                                        case "address": <span class="mat-mono">@c.IpAddresses?.Split(',')[0]</span> break;
+                                        case "domain": @c.Domain break;
+                                        case "model": @c.Model break;
+                                        case "serial": <span class="mat-mono">@c.SerialNumber</span> break;
+                                        case "inventory": <span class="mat-mono">@c.InventoryNumber</span> break;
+                                        case "location": @c.Location break;
+                                        case "tags": foreach (var t in c.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries)) { <span class="mat-tag">@t</span> } break;
+                                        case "agent": <span class="mat-mono">@c.AgentVersion</span> break;
+                                    }
+                                </td>
+                            }
                         </tr>
                     }
                 </tbody>
@@ -73,5 +121,74 @@
         {
             <a class="mat-btn mat-btn--secondary" href="/jobs/new">@Ui.Icon("play")<span>@L["Jobs.New"]</span></a>
         }
+        <a class="mat-btn mat-btn--secondary" href="@Model.ExportUrl">@Ui.Icon("download")<span>@L["Clients.Export"]</span></a>
     </div>
 </div>
+<aside class="mat-split__pane" id="clients-preview" aria-label="@L["Clients.Preview"]">
+    @if (Model.Preview is { } preview)
+    {
+        <partial name="_ClientPreview" model="(preview, Model.Zone)" />
+    }
+    else
+    {
+        <div class="mat-empty"><span class="mat-empty__icon">@Ui.Icon("monitor")</span><p>@L["Clients.Preview.Empty"]</p></div>
+    }
+</aside>
+</div>
+
+<dialog class="mat-dialog mat-dialog--sm" id="view-new" aria-labelledby="view-new-title">
+    <form class="mat-dialog__form" method="post" asp-page-handler="SaveView" data-validate novalidate>
+        <div class="mat-dialog__head">@Ui.Icon("plus")<h2 class="mat-dialog__title" id="view-new-title">@L["Views.New"]</h2><button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close" data-dialog-close aria-label="@L["Common.Dialog.Close"]">@Ui.Icon("x")</button></div>
+        <div class="mat-dialog__body mat-form">
+            <mh-field name="ViewName" label="@L["Common.Name"]" required maxlength="80" autofocus autocomplete="off" msg-required="@L["Common.NameRequired"]" hint="@L["Views.New.Hint"]" />
+            <input type="hidden" name="ViewQuery" value="@Model.CurrentQuery" />
+        </div>
+        <div class="mat-dialog__foot"><div class="mat-btn-row mat-btn-row--plain"><button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("save")<span>@L["Common.Save"]</span></button><button type="button" class="mat-btn mat-btn--secondary" data-dialog-close>@L["Common.Cancel"]</button></div></div>
+    </form>
+</dialog>
+
+@if (Model.OwnViews.Count > 0)
+{
+    <dialog class="mat-dialog mat-dialog--sm" id="view-manage" aria-labelledby="view-manage-title">
+        <div class="mat-dialog__form">
+            <div class="mat-dialog__head">@Ui.Icon("settings")<h2 class="mat-dialog__title" id="view-manage-title">@L["Views.Title"]</h2><button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close" data-dialog-close aria-label="@L["Common.Dialog.Close"]">@Ui.Icon("x")</button></div>
+            <div class="mat-dialog__body">
+                <ul class="mat-itemlist mat-itemlist--inset" aria-labelledby="view-manage-title">
+                    @foreach (var v in Model.OwnViews)
+                    {
+                        <li class="mat-item">
+                            <form method="post" asp-page-handler="DeleteView" asp-route-view="@v.Id" class="mat-item__row">
+                                <a class="mat-item__main" href="/clients?@v.Query"><span class="mat-item__body"><span class="mat-item__title">@v.Name</span></span></a>
+                                <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-item__aside" aria-label="@L["Views.DeleteNamed", v.Name]" data-tip="@L["Common.Delete"]">@Ui.Icon("trash")</button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </div>
+    </dialog>
+}
+
+<dialog class="mat-dialog mat-dialog--sm" id="view-columns" aria-labelledby="view-columns-title">
+    <form class="mat-dialog__form" method="get" action="/clients">
+        <div class="mat-dialog__head">@Ui.Icon("columns")<h2 class="mat-dialog__title" id="view-columns-title">@L["Views.Columns"]</h2><button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close" data-dialog-close aria-label="@L["Common.Dialog.Close"]">@Ui.Icon("x")</button></div>
+        <div class="mat-dialog__body">
+            @foreach (var (k, v) in Model.State)
+            {
+                <input type="hidden" name="@k" value="@v" />
+            }
+            <ul class="mat-itemlist mat-itemlist--inset" aria-labelledby="view-columns-title" data-itemlist data-reorder>
+                @foreach (var col in Model.Columns.Concat(ClientColumns.All.Except(Model.Columns)))
+                {
+                    <li class="mat-item" data-item-key="@col">
+                        <div class="mat-item__row">
+                            <button type="button" class="mat-item__handle" aria-label="@L["Views.MoveNamed", L["Clients.Column." + col].Value]" data-tip="@L["Views.Move"]">@Ui.Icon("menu")</button>
+                            <label class="mat-item__main"><span class="mat-item__lead"><input class="mat-item__check" type="checkbox" id="col-@col" name="cols" value="@col" checked="@Model.Columns.Contains(col)" /></span><span class="mat-item__body"><span class="mat-item__title">@L["Clients.Column." + col]</span></span></label>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </div>
+        <div class="mat-dialog__foot"><div class="mat-btn-row mat-btn-row--plain"><button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("check")<span>@L["Lists.Apply"]</span></button><button type="button" class="mat-btn mat-btn--secondary" data-dialog-close>@L["Common.Cancel"]</button></div></div>
+    </form>
+</dialog>

@@ -18,7 +18,7 @@
     var current = areas.First(a => a.Id == area);
 }
 <!DOCTYPE html>
-<html @ClientTexts.RootAttributes() data-app="@Ui.AppId" data-look="airy" data-user="@user.Id" data-scheme="@user.Scheme"@Html.Raw(themeAttr)>
+<html @ClientTexts.RootAttributes() data-app="@Ui.AppId" data-look="airy" data-density="compact" data-user="@user.Id" data-scheme="@user.Scheme"@Html.Raw(themeAttr)>
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -90,6 +90,7 @@
         <div class="mat-main">
             <header class="mat-topbar">
                 <button type="button" class="mat-burger" data-nav-toggle aria-label="@L["Shell.OpenMenu"]" aria-controls="mat-nav" aria-expanded="false">@Ui.Icon("menu")</button>
+                <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-topbar__fold" data-nav-fold aria-label="@L["Shell.Menu"]" aria-controls="mat-nav" aria-expanded="true">@Ui.Icon("sidebar")</button>
                 <nav class="mat-crumbs" aria-label="@L["Shell.Breadcrumb"]">
                     <ol>
                         @if (crumbs.Count == 0)

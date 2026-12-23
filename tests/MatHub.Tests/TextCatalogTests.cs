@@ -129,7 +129,7 @@ public sealed partial class TextCatalogTests
     private static partial Regex KeyRegex();
 
     // the keys of the scripts: t('Editors.AddStep'); a key built at run time (t('Editors.Port.' + port)) ends with a dot and is left to the theory above
-    [GeneratedRegex("""\bt\('(?<key>(Editors|Editor|Offline)\.[A-Za-z0-9.-]+)'""")]
+    [GeneratedRegex("""\bt\('(?<key>(Editors|Editor|Offline|Live)\.[A-Za-z0-9.-]+)'""")]
     private static partial Regex EditorKeyRegex();
 
     [GeneratedRegex(@"\{\d+\}")]

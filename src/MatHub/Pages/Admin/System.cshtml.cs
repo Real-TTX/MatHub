@@ -27,6 +27,18 @@ public sealed class SystemModel(InstanceService instance, MailService mail, Agen
 
     [BindProperty] public string BootUrl { get; set; } = string.Empty;
 
+    [BindProperty] public int PatchScanHours { get; set; } = 12;
+
+    [BindProperty] public bool RequireTwoFactor { get; set; }
+
+    [BindProperty] public string RemoteUrl { get; set; } = string.Empty;
+
+    [BindProperty] public string AlertRecipients { get; set; } = string.Empty;
+
+    [BindProperty] public string AlertWebhook { get; set; } = string.Empty;
+
+    [BindProperty] public bool AlertFailedJobs { get; set; }
+
     public InstanceSnapshot Counts { get; private set; } = null!;
 
     public string Database { get; private set; } = string.Empty;
@@ -45,13 +57,18 @@ public sealed class SystemModel(InstanceService instance, MailService mail, Agen
         InventoryHours = s.InventoryHours;
         JobDays = s.JobDays;
         BootUrl = s.BootUrl ?? string.Empty;
+        (PatchScanHours, RequireTwoFactor, AlertFailedJobs) = (s.PatchScanHours, s.RequireTwoFactor, s.AlertFailedJobs);
+        (RemoteUrl, AlertRecipients, AlertWebhook) = (s.RemoteUrl ?? string.Empty, s.AlertRecipients ?? string.Empty, s.AlertWebhook ?? string.Empty);
         await LoadAsync();
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
         // a fixed address is not posted (the field is read-only) and stays as it is
-        var change = new HubSettingsChange(RegistrationOpen, PublicUrl, AgentPollSeconds, InventoryHours, JobDays, BootUrl);
+        var change = new HubSettingsChange(RegistrationOpen, PublicUrl, AgentPollSeconds, InventoryHours, JobDays, BootUrl)
+        {
+            PatchScanHours = PatchScanHours, RequireTwoFactor = RequireTwoFactor, RemoteUrl = RemoteUrl, AlertRecipients = AlertRecipients, AlertWebhook = AlertWebhook, AlertFailedJobs = AlertFailedJobs,
+        };
         if (await instance.SaveSettingsAsync(change) is { } problem)
         {
             ModelState.AddModelError(problem.Field, problem.Message);

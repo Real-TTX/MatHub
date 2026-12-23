@@ -36,6 +36,10 @@ else
                         <dt>@L["Inventory.Bios"]</dt><dd>@(hw?.BiosVersion ?? "–") @if (hw?.BiosDate is { } bd) { <span class="mh-muted">@Dates.Local(bd, Model.Zone).ToString("d", System.Globalization.CultureInfo.CurrentUICulture)</span> }</dd>
                         <dt>@L["Inventory.Platform"]</dt><dd>@(hw?.Platform is { } platform ? L["Versions.Platform." + platform].Value : "–")</dd>
                         <dt>@L["Inventory.Graphics"]</dt><dd>@(hw?.Graphics is { Count: > 0 } g ? string.Join(", ", g) : "–")</dd>
+                        @if (Model.Battery is { DesignCapacity: > 0 } battery)
+                        {
+                            <dt>@L["Inventory.Battery"]</dt><dd>@((int)Math.Round(battery.FullCapacity * 100.0 / battery.DesignCapacity)) % @if (battery.Cycles is > 0) { <span class="mh-muted">@L["Inventory.Cycles", battery.Cycles]</span> }</dd>
+                        }
                         <dt>@L["Inventory.SecureBoot"]</dt><dd>@if (hw?.SecureBoot is { } sb) { <span class="mat-pill mat-pill--@(sb ? "ok" : "warn")">@L[sb ? "Inventory.On" : "Inventory.Off"]</span> } else { <span>–</span> }</dd>
                     </dl>
                 </div>
@@ -78,6 +82,20 @@ else
                             }
                         </tbody>
                     </mh-table>
+                    @if (Model.PhysicalDisks.Count > 0)
+                    {
+                        <h3 class="mh-subhead">@L["Inventory.PhysicalDisks"]</h3>
+                        <ul class="mat-itemlist mat-itemlist--inset">
+                            @foreach (var d in Model.PhysicalDisks)
+                            {
+                                <li class="mat-item"><div class="mat-item__main">
+                                    <span class="mat-item__lead">@Ui.Icon("hard-drive")</span>
+                                    <span class="mat-item__body"><span class="mat-item__title">@d.Name</span><span class="mat-item__text">@string.Join(" · ", new[] { d.Media, Ui.Bytes(d.SizeBytes), d.Serial }.Where(x => !string.IsNullOrEmpty(x)))</span></span>
+                                    <span class="mat-item__end">@if (d.Health is not null) { <span class="mat-pill mat-pill--@(d.Health.Equals("healthy", StringComparison.OrdinalIgnoreCase) ? "ok" : "error")">@L[d.Health.Equals("healthy", StringComparison.OrdinalIgnoreCase) ? "Inventory.Healthy" : "Inventory.Unhealthy"]</span> }</span>
+                                </div></li>
+                            }
+                        </ul>
+                    }
                 </div>
             </div>
         </div>

@@ -1,0 +1,23 @@
+@model MatHub.Services.Clients.ClientDetail
+@* The state of a client in pills: online, what is missing, what is wrong, a restart that waits. The head of its page and the preview of the list show it. *@
+@{ var c = Model.Client; }
+<partial name="_ClientState" model="(c.Status, Model.Online)" />
+@if (c.Status != ClientStatus.Pending)
+{
+    if (c.Findings > 0)
+    {
+        <a class="mh-pill-link" href="/clients/@c.Id/security"><span class="mat-pill mat-pill--@(c.WorstFinding switch { RuleSeverity.Critical => "error", RuleSeverity.Warning => "warn", _ => "info" })">@L[c.Findings == 1 ? "Clients.Findings.One" : "Clients.Findings", c.Findings]</span></a>
+    }
+    else if (c.LastInventoryDate is not null)
+    {
+        <span class="mat-pill mat-pill--ok">@L["Compliance.Ok"]</span>
+    }
+    if (c.PatchesMissing > 0)
+    {
+        <a class="mh-pill-link" href="/clients/@c.Id/patches"><span class="mat-pill mat-pill--@(c.PatchesSecurity > 0 ? "warn" : "plain")">@L[c.PatchesMissing == 1 ? "Clients.Patches.One" : "Clients.Patches", c.PatchesMissing]</span></a>
+    }
+    if (c.RebootPendingSince is not null)
+    {
+        <span class="mat-pill mat-pill--warn">@L["Clients.RebootPending"]</span>
+    }
+}

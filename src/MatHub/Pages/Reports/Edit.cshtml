@@ -1,0 +1,80 @@
+@page "/reports/edit"
+@model MatHub.Pages.Reports.EditModel
+@{
+    ViewData["Title"] = Model.IsNew ? L["Reports.New"].Value : Model.Name;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Reports.Title"].Value, "/reports"), (Model.IsNew ? L["Common.New"].Value : Model.Name, null) };
+}
+
+@if (Model.IsNew)
+{
+    @* what the report is about decides its columns: chosen first, each choice is a page of its own *@
+    <mh-tabs label="@L["Reports.About"]">
+        @foreach (var k in Enum.GetValues<ReportKind>())
+        {
+            <mh-tab href="/reports/edit?kind=@k" active="@(Model.Kind == k)">@L["Reports.Kind." + k]</mh-tab>
+        }
+    </mh-tabs>
+}
+
+<form class="mat-form" method="post" novalidate>
+    <input type="hidden" name="Kind" value="@Model.Kind" />
+    <partial name="_FormSummary" model="ViewData.ModelState" />
+    <div class="mat-cols">
+        <div class="mat-col-12 mat-col-lg-7">
+            <div class="mat-card">
+                <div class="mat-card__body mat-form">
+                    <mh-field name="Name" label="@L["Common.Name"]" required value="@Model.Name" maxlength="200" msg-required="@L["Common.NameRequired"]" />
+                    <mh-field name="Description" label="@L["Common.Description"]" value="@Model.Description" maxlength="1000" optional />
+                </div>
+            </div>
+            <div class="mat-card">
+                <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("sliders")@L["Reports.Conditions"]</h2></div>
+                <div class="mat-card__body mat-form">
+                    <mh-field name="GroupId" kind="select" label="@L["Groups.One"]" value="@Model.GroupId" options="Model.GroupChoices" picker="search" />
+                    <div class="mh-rule" data-conditions data-max="10">
+                        <ol class="mh-conditions" data-condition-list aria-label="@L["Reports.Conditions"]">
+                            @for (var i = 0; i < Model.Conditions.Count; i++)
+                            {
+                                <partial name="_ReportCondition" model="(i, Model.Conditions[i], Model.Fields, Model.Operators)" />
+                            }
+                        </ol>
+                        <template data-condition-template><partial name="_ReportCondition" model="(-1, new MatHub.Pages.Reports.EditModel.ConditionInput(), Model.Fields, Model.Operators)" /></template>
+                        <button type="button" class="mat-btn mat-btn--secondary mat-btn--sm" data-condition-add>@Ui.Icon("plus")<span>@L["Groups.AddCondition"]</span></button>
+                        <p class="mat-hint">@L["Reports.Conditions.Hint"]</p>
+                    </div>
+                </div>
+            </div>
+            <div class="mat-card">
+                <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("mail")@L["Reports.ByMail"]</h2></div>
+                <div class="mat-card__body mat-form">
+                    <mh-field name="Schedule" kind="radios" label="@L["Reports.Schedule"]" value="@Model.Schedule.ToString()" options="Model.Schedules" />
+                    <mh-field name="Recipients" label="@L["Reports.Recipients"]" value="@Model.Recipients" maxlength="2000" show-if="Schedule" show-value="Daily,Weekly,Monthly" placeholder="it@example.com" hint="@L[Model.MailOn ? "Reports.Recipients.Hint" : "Reports.Recipients.NoMail"]" />
+                </div>
+            </div>
+        </div>
+        <div class="mat-col-12 mat-col-lg-5">
+            <div class="mat-card" id="Columns">
+                <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("columns")@L["Views.Columns"]</h2></div>
+                <div class="mat-card__body">
+                    <ul class="mat-itemlist mat-itemlist--inset mh-columns" aria-label="@L["Views.Columns"]" data-itemlist data-reorder>
+                        @foreach (var col in Model.Columns.Concat(Model.Known.Except(Model.Columns)))
+                        {
+                            <li class="mat-item" data-item-key="@col">
+                                <div class="mat-item__row">
+                                    <button type="button" class="mat-item__handle" aria-label="@L["Views.MoveNamed", L["Reports.Column." + col].Value]" data-tip="@L["Views.Move"]">@Ui.Icon("menu")</button>
+                                    <label class="mat-item__main"><span class="mat-item__lead"><input class="mat-item__check" type="checkbox" id="col-@col" name="Columns" value="@col" checked="@Model.Columns.Contains(col)" /></span><span class="mat-item__body"><span class="mat-item__title">@L["Reports.Column." + col]</span></span></label>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                    <span class="mat-error" aria-live="polite">@ViewData.ModelState["Columns"]?.Errors.FirstOrDefault()?.ErrorMessage</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <mh-buttons save="@L[Model.IsNew ? "Common.Create" : "Common.Save"]" back="@(Model.IsNew ? "/reports" : $"/reports/{Model.Id}")" delete-handler="@(Model.IsNew ? null : "Delete")" delete-label="@L["Common.Delete"]" delete-confirm="@L["Reports.DeleteConfirm", Model.Name]" />
+</form>
+
+@section Scripts {
+    <script src="~/js/conditions.js" asp-append-version="true"></script>
+}

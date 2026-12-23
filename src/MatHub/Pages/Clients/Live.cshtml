@@ -1,0 +1,58 @@
+@page "/clients/{id:long}/live"
+@model MatHub.Pages.Clients.LiveModel
+@{
+    var c = Model.Client;
+    ViewData["Title"] = c.Name;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, "/clients"), (c.Name, $"/clients/{c.Id}"), (L["Live.Title"].Value, null) };
+    ViewData["Tab"] = "live";
+    ViewData["Width"] = "wide";
+}
+
+<partial name="_ClientHead" model="Model" />
+
+@if (!Model.Connected)
+{
+    <partial name="_Empty" model="@(new EmptyStateModel("network", L["Live.Offline"].Value, L["Live.Offline.Text"].Value, false))" />
+}
+else
+{
+    <div class="mh-live" data-live-client="@c.Id" data-name="@c.Name">
+        <div class="mat-toolbar" role="toolbar" aria-label="@L["Live.Title"]">
+            <div class="mat-seg" role="group" aria-label="@L["Live.Title"]">
+                @foreach (var (key, icon) in new[] { ("processes", "cpu"), ("services", "settings"), ("events", "list"), ("console", "terminal"), ("message", "message-square") })
+                {
+                    <button type="button" class="mat-seg__btn" data-live-view="@key" aria-pressed="@(key == "processes" ? "true" : "false")">@Ui.Icon(icon)<span class="mh-seg-text">@L["Js.Live.View." + key]</span></button>
+                }
+            </div>
+            <div class="mat-input-icon mat-toolbar__search" data-live-filter-box>
+                @Ui.Icon("search")
+                <input class="mat-input" type="search" id="live-filter" placeholder="@L["Lists.Filter"]" aria-label="@L["Lists.Filter"]" autocomplete="off" data-live-filter />
+            </div>
+            <span class="mat-toolbar__spacer"></span>
+            <span class="mat-toolbar__info" aria-live="polite" data-live-info></span>
+            <button type="button" class="mat-btn mat-btn--ghost mat-toolbar__btn" data-live-reload>@Ui.Icon("refresh")<span>@L["Live.Reload"]</span></button>
+        </div>
+        <div class="mat-alert mat-alert--danger mh-mb" role="alert" data-live-error hidden>@Ui.Icon("alert")<div class="mat-alert__body"></div></div>
+        <div data-live-table></div>
+        <form class="mat-form" data-live-form="console" hidden>
+            <pre class="mat-code mh-console" data-live-output tabindex="0" aria-label="@L["Live.Output"]"></pre>
+            <div class="mh-copyrow">
+                <label class="mat-sr-only" for="live-command">@L["Live.Command"]</label>
+                <input class="mat-input mat-mono" type="text" id="live-command" name="argument" maxlength="4000" placeholder="Get-ComputerInfo" autocomplete="off" autocapitalize="off" spellcheck="false" />
+                <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("play")<span>@L["Live.Execute"]</span></button>
+            </div>
+            <p class="mat-hint">@L["Live.Console.Hint"]</p>
+        </form>
+        <form class="mat-form" data-live-form="message" hidden>
+            <div class="mat-field">
+                <label class="mat-label" for="live-message">@L["Live.Message"]</label>
+                <textarea class="mat-textarea" id="live-message" name="argument" rows="3" maxlength="1000"></textarea>
+            </div>
+            <div class="mat-btn-row mat-btn-row--plain"><button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("message-square")<span>@L["Live.Send"]</span></button></div>
+        </form>
+    </div>
+}
+
+@section Scripts {
+    <script type="module" src="~/js/client-live.js" asp-append-version="true"></script>
+}

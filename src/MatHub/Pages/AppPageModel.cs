@@ -13,6 +13,14 @@ public abstract class AppPageModel : PageModel
 
     public DateOnly Today => Me.Today;
 
+    /// <summary>The ids a select with several choices sends ("3, 7").</summary>
+    protected static List<long> Ids(string? joined)
+        => (joined ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(v => long.TryParse(v, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : 0).Where(id => id > 0).Distinct().ToList();
+
+    /// <summary>The value of a select with several choices.</summary>
+    protected static string Joined<T>(IEnumerable<T> values) => string.Join(", ", values);
+
     protected void Flash(string message) => TempData["Flash"] = message;
 
     protected void FlashError(string message) => TempData["FlashError"] = message;

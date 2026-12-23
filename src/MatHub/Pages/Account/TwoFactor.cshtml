@@ -1,0 +1,59 @@
+@page "/Account/TwoFactor"
+@model MatHub.Pages.Account.TwoFactorModel
+@{
+    ViewData["Title"] = L["TwoFactor.Title"].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Settings.Title"].Value, "/Account"), (L["TwoFactor.Title"].Value, null) };
+    ViewData["Width"] = "narrow";
+}
+
+@if (Me.Snapshot!.TwoFactorDue && Model.Codes is null)
+{
+    <div class="mat-alert mat-alert--warning mh-mb" role="status">@Ui.Icon("shield")<div class="mat-alert__body">@L["TwoFactor.Due"]</div></div>
+}
+
+@if (Model.Codes is { } codes)
+{
+    <div class="mat-card">
+        <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("key")@L["TwoFactor.Codes"]</h2></div>
+        <div class="mat-card__body">
+            <p>@L["TwoFactor.Codes.Text"]</p>
+            <pre class="mat-code mh-codes" tabindex="0">@string.Join("\n", codes)</pre>
+        </div>
+    </div>
+    <div class="mat-btn-row"><a class="mat-btn mat-btn--primary" href="/Account/TwoFactor">@Ui.Icon("check")<span>@L["TwoFactor.Codes.Done"]</span></a></div>
+}
+else if (!Model.Local)
+{
+    <div class="mat-card"><div class="mat-card__body"><p>@L["TwoFactor.Identity"]</p></div></div>
+}
+else if (Model.On)
+{
+    <form class="mat-form" method="post" asp-page-handler="Off" novalidate>
+        <partial name="_FormSummary" model="ViewData.ModelState" />
+        <div class="mat-card">
+            <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("shield")@L["TwoFactor.Title"]</h2><span class="mat-pill mat-pill--ok mh-head-end">@L["Inventory.On"]</span></div>
+            <div class="mat-card__body mat-form">
+                <p>@L["TwoFactor.CodesLeft", Model.CodesLeft]</p>
+                <mh-field name="Code" label="@L["TwoFactor.Code"]" required autocomplete="one-time-code" maxlength="40" hint="@L["TwoFactor.Off.Hint"]" msg-required="@L["TwoFactor.Code.Required"]" />
+            </div>
+        </div>
+        <div class="mat-btn-row"><button type="submit" class="mat-btn mat-btn--danger">@Ui.Icon("x")<span>@L["TwoFactor.Off"]</span></button><a class="mat-btn mat-btn--secondary" href="/Account">@L["Common.Back"]</a></div>
+    </form>
+}
+else
+{
+    <form class="mat-form" method="post" asp-page-handler="On" novalidate>
+        <input type="hidden" name="Ticket" value="@Model.Ticket" />
+        <partial name="_FormSummary" model="ViewData.ModelState" />
+        <div class="mat-card">
+            <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("smartphone")@L["TwoFactor.SetUp"]</h2></div>
+            <div class="mat-card__body mat-form">
+                <p>@L["TwoFactor.Scan"]</p>
+                <div class="mh-qr"><img src="@Model.Picture" alt="@L["TwoFactor.Qr"]" width="200" height="200" /></div>
+                <details class="mh-details"><summary>@L["TwoFactor.NoCamera"]</summary><pre class="mat-code mh-command" tabindex="0">@Model.Secret</pre></details>
+                <mh-field name="Code" label="@L["TwoFactor.FirstCode"]" required autocomplete="one-time-code" inputmode="numeric" maxlength="10" msg-required="@L["TwoFactor.Code.Required"]" />
+            </div>
+        </div>
+        <mh-buttons save="@L["TwoFactor.On"]" save-icon="shield" back="/Account" />
+    </form>
+}

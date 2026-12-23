@@ -1,0 +1,40 @@
+@page "/licenses"
+@model MatHub.Pages.Licenses.IndexModel
+@{
+    ViewData["Title"] = L["Licenses.Title"].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Licenses.Title"].Value, null) };
+}
+
+<div class="mat-list">
+    <partial name="_Toolbar" model="Model.Toolbar" />
+    @if (Model.Items.Count == 0)
+    {
+        var first = Model.Toolbar.Total == 0;
+        <partial name="_Empty" model="@(new EmptyStateModel("tag", L[first ? "Licenses.Empty" : "Licenses.NoMatch"].Value, L[first ? "Licenses.EmptyText" : "Lists.ChangeTools"].Value, first && Model.CanManage, "/licenses/edit", L["Licenses.New"].Value, Model.Toolbar.UrlReset()))" />
+    }
+    else
+    {
+        <mh-table caption="@L["Licenses.Title"]">
+            <thead><tr><th scope="col">@L["Common.Name"]</th><th scope="col">@L["Licenses.Used"]</th><th scope="col" class="mat-hide-sm">@L["Common.State"]</th><th scope="col">@L["Licenses.Expires"]</th><th scope="col" class="mat-num mat-hide-md">@L["Licenses.Cost"]</th><th scope="col" class="mat-hide-md">@L["Licenses.Contract"]</th></tr></thead>
+            <tbody>
+                @foreach (var row in Model.Items)
+                {
+                    var l = row.License;
+                    var share = l.Seats > 0 ? Math.Min(100, (int)Math.Round(row.Used * 100.0 / l.Seats)) : 0;
+                    <tr>
+                        <td data-label="@L["Common.Name"]" class="mat-table__primary"><a href="/licenses/edit?id=@l.Id">@l.Name</a>@if (l.Publisher is not null) { <span class="mh-subline">@l.Publisher</span> }</td>
+                        <td data-label="@L["Licenses.Used"]" class="mat-table__keep-label"><span class="mat-mono">@row.Used@(l.Seats > 0 ? $" / {l.Seats}" : "")</span>@if (l.Seats > 0) { <div class="mat-meter mat-meter--sm mh-meter-cell" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@share" aria-label="@L["Licenses.Used"]"><div class="mat-meter__fill" data-value="@share" data-tone="@(row.Over ? "error" : share > 90 ? "warn" : null)"></div></div> }</td>
+                        <td data-label="@L["Common.State"]" class="mat-hide-sm">@if (row.Over) { <span class="mat-pill mat-pill--error">@L["Licenses.Over", row.Used - l.Seats]</span> } else if (row.Expired) { <span class="mat-pill mat-pill--error">@L["Licenses.Expired"]</span> } else if (row.ExpiresSoon) { <span class="mat-pill mat-pill--warn">@L["Licenses.ExpiresSoon"]</span> } else { <span class="mat-pill mat-pill--ok">@L["Compliance.Ok"]</span> }</td>
+                        <td data-label="@L["Licenses.Expires"]" class="mh-nowrap">@Dates.Day(l.ExpiresDate)</td>
+                        <td data-label="@L["Licenses.Cost"]" class="mat-num mat-hide-md">@(l.Cost?.ToString("N2", System.Globalization.CultureInfo.CurrentUICulture))</td>
+                        <td data-label="@L["Licenses.Contract"]" class="mat-mono mat-hide-md">@l.ContractNumber</td>
+                    </tr>
+                }
+            </tbody>
+        </mh-table>
+    }
+    @if (Model.CanManage)
+    {
+        <div class="mat-actions"><a class="mat-btn mat-btn--primary" href="/licenses/edit">@Ui.Icon("plus")<span>@L["Licenses.New"]</span></a></div>
+    }
+</div>

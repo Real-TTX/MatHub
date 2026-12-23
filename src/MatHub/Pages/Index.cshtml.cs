@@ -5,6 +5,7 @@ using MatHub.Services.Access;
 using MatHub.Services.Clients;
 using MatHub.Services.Jobs;
 using MatHub.Services.Packages;
+using MatHub.Services.Security;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MatHub.Pages;
@@ -31,6 +32,9 @@ public sealed class IndexModel(AccountService accounts, CurrentUser me, AppDbCon
     /// <summary>Clients with an older version of a package than the approved one.</summary>
     public int Outdated { get; private set; }
 
+    /// <summary>The last 30 days of the whole fleet.</summary>
+    public IReadOnlyList<DailyFigure> Days { get; private set; } = [];
+
     public string Zone => me.TimeZone;
 
     public Actor Actor => me.Actor;
@@ -51,6 +55,7 @@ public sealed class IndexModel(AccountService accounts, CurrentUser me, AppDbCon
             Runs = (snapshot.FailedRuns24h, snapshot.OpenRuns);
         }
 
+        Days = await ManagementService.LastDaysAsync(db, me.Actor, 30, ct);
         RecentJobs = (await JobService.ListAsync(db, me.Actor, new JobCriteria(null, null, null, null, 1, 7), ct))?.Items ?? [];
         if (me.Actor.Can(Permission.ClientsEnroll))
         {

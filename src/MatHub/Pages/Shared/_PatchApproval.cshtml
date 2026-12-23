@@ -1,0 +1,2 @@
+@model PatchApproval
+<span class="mat-pill mat-pill--@(Model switch { PatchApproval.Approved => "ok", PatchApproval.Declined => "plain", _ => "info" })">@L["Patches.Approval." + Model]</span>

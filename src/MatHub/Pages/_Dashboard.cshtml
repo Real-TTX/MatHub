@@ -1,8 +1,8 @@
 @model MatHub.Pages.IndexModel
 @using MatHub.Services.Access
 @*
-    The overview of a signed-in person: the numbers (each a link to its list), the clients that wait for an approval (approved right here), the latest jobs,
-    the state of the clients and their operating systems, the updates on the most clients. Everything only within the reach of the person.
+    The overview of a signed-in person: the numbers (each a link to its list), the state of the fleet as a ring and its last 30 days as lines, the clients that wait
+    for an approval (approved right here), the latest jobs, the operating systems, the versions to decide. Everything only within the reach of the person.
 *@
 @{
     var cl = Model.Clients;
@@ -11,11 +11,19 @@
     @if (cl is not null)
     {
         <mh-stat icon="monitor" label="@L["Dashboard.Clients"]" value="@cl.Total.ToString()" hint="@L["Dashboard.OnlineOf", cl.Online]" href="/clients" tone="@(cl.Online > 0 ? "ok" : null)" />
+        @if (Model.Actor.Can(Permission.ComplianceView))
+        {
+            <mh-stat icon="shield" label="@L["Dashboard.Critical"]" value="@cl.Critical.ToString()" hint="@L["Dashboard.WarningHint", cl.Warning]" href="/clients?state=critical" tone="@(cl.Critical > 0 ? "danger" : cl.Active > 0 ? "ok" : null)" />
+        }
+        @if (Model.Actor.Can(Permission.PatchesView))
+        {
+            <mh-stat icon="windows" label="@L["Dashboard.MissingSecurity"]" value="@cl.MissingSecurity.ToString()" hint="@L["Dashboard.RebootHint", cl.RebootPending]" href="/clients?state=patches" tone="@(cl.MissingSecurity > 0 ? "warn" : cl.Active > 0 ? "ok" : null)" />
+        }
         @if (Model.Actor.Can(Permission.PackagesView))
         {
             <mh-stat icon="sparkles" label="@L["Dashboard.Versions"]" value="@Model.PendingVersions.Count.ToString()" hint="@L["Dashboard.Outdated", Model.Outdated]" href="/updates" tone="@(Model.PendingVersions.Count > 0 ? "warn" : "ok")" />
         }
-        @if (Model.Actor.Can(Permission.ClientsEnroll))
+        @if (Model.Actor.Can(Permission.ClientsEnroll) && cl.Pending > 0)
         {
             <mh-stat icon="clock" label="@L["Dashboard.Pending"]" value="@cl.Pending.ToString()" hint="@L["Dashboard.PendingHint"]" href="/clients?state=pending" tone="@(cl.Pending > 0 ? "info" : null)" />
         }
@@ -34,6 +42,63 @@
             <strong class="mat-alert__title">@L["Dashboard.FirstClient.Title"]</strong>
             <p>@L["Dashboard.FirstClient.Text"]</p>
             <div class="mat-alert__actions"><a class="mat-btn mat-btn--primary mat-btn--sm" href="/enrollment">@Ui.Icon("key")<span>@L["Dashboard.FirstClient.Action"]</span></a></div>
+        </div>
+    </div>
+}
+
+@if (cl is { Active: > 0 } && Model.Actor.Can(Permission.ComplianceView))
+{
+    var good = cl.Active - cl.Critical - cl.Warning;
+    <div class="mat-cols mh-charts">
+        <div class="mat-col-12 mat-col-lg-4">
+            <section class="mat-card" aria-labelledby="fleet-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="fleet-title">@Ui.Icon("shield")@L["Dashboard.Fleet"]</h2><a class="mat-btn mat-btn--ghost mat-btn--sm mh-head-end" href="/compliance"><span>@L["Compliance.Title"]</span>@Ui.Icon("chevron-right")</a></div>
+                <div class="mat-card__body">
+                    <figure class="mat-chart" data-chart="ring">
+                        <figcaption class="mat-chart__title mat-sr-only">@L["Dashboard.Fleet"]</figcaption>
+                        <table class="mat-table mat-chart__data">
+                            <thead><tr><th scope="col">@L["Common.State"]</th><th scope="col" class="mat-num">@L["Clients.Title"]</th></tr></thead>
+                            <tbody>
+                                <tr><th scope="row">@L["Compliance.Ok"]</th><td class="mat-num" data-label="@L["Clients.Title"]" data-value="@good">@good</td></tr>
+                                <tr><th scope="row">@L["Compliance.Severity.Warning"]</th><td class="mat-num" data-label="@L["Clients.Title"]" data-value="@cl.Warning">@cl.Warning</td></tr>
+                                <tr><th scope="row">@L["Compliance.Severity.Critical"]</th><td class="mat-num" data-label="@L["Clients.Title"]" data-value="@cl.Critical">@cl.Critical</td></tr>
+                            </tbody>
+                            <tfoot><tr><td colspan="2">@((int)Math.Round(good * 100.0 / cl.Active)) %</td></tr></tfoot>
+                        </table>
+                    </figure>
+                </div>
+            </section>
+        </div>
+        <div class="mat-col-12 mat-col-lg-8">
+            <section class="mat-card" aria-labelledby="trend-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="trend-title">@Ui.Icon("chart-line")@L["Dashboard.Trend"]</h2></div>
+                <div class="mat-card__body">
+                    @if (Model.Days.Count < 2)
+                    {
+                        <p class="mh-muted">@L["Dashboard.Trend.Soon"]</p>
+                    }
+                    else
+                    {
+                        <figure class="mat-chart" data-chart="line">
+                            <figcaption class="mat-chart__title mat-sr-only">@L["Dashboard.Trend"]</figcaption>
+                            <table class="mat-table mat-chart__data">
+                                <thead><tr><th scope="col">@L["Activity.Col.Date"]</th><th scope="col" class="mat-num">@L["Dashboard.Trend.NotOk"]</th><th scope="col" class="mat-num">@L["Dashboard.Trend.Security"]</th><th scope="col" class="mat-num">@L["Dashboard.Trend.Failed"]</th></tr></thead>
+                                <tbody>
+                                    @foreach (var d in Model.Days)
+                                    {
+                                        <tr>
+                                            <th scope="row">@d.Day.ToString(Languages.Current == "de" ? "d. MMM" : "d MMM", System.Globalization.CultureInfo.CurrentUICulture)</th>
+                                            <td class="mat-num" data-label="@L["Dashboard.Trend.NotOk"]" data-value="@(d.Clients - d.Compliant)">@(d.Clients - d.Compliant)</td>
+                                            <td class="mat-num" data-label="@L["Dashboard.Trend.Security"]" data-value="@d.PatchesSecurity">@d.PatchesSecurity</td>
+                                            <td class="mat-num" data-label="@L["Dashboard.Trend.Failed"]" data-value="@d.RunsFailed">@d.RunsFailed</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </figure>
+                    }
+                </div>
+            </section>
         </div>
     </div>
 }

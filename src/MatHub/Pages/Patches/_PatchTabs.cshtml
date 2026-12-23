@@ -1,0 +1,7 @@
+@model string
+@* The areas of the updates of Windows: the updates, the rings that install them, the times MatHub may work. *@
+<mh-tabs label="@L["Patches.Title"]">
+    <mh-tab href="/patches" active="@(Model == "patches")">@L["Patches.Title"]</mh-tab>
+    <mh-tab href="/patches/rings" active="@(Model == "rings")">@L["Rings.Title"]</mh-tab>
+    <mh-tab href="/patches/windows" active="@(Model == "windows")">@L["Windows.Title"]</mh-tab>
+</mh-tabs>

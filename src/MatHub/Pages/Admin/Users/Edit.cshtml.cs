@@ -8,7 +8,8 @@ using MatHub.Services.Accounts;
 namespace MatHub.Pages.Admin.Users;
 
 /// <summary>An account: name, address, role, locked or not, a new password. The last active administrator cannot lose the role, be locked or be deleted.</summary>
-public sealed class EditModel(AppDbContext db, AccountService accounts, PasswordService passwords, SessionService sessions, MatHub.Services.Auth.AccountDataService accountData) : AppPageModel
+public sealed class EditModel(
+    AppDbContext db, AccountService accounts, PasswordService passwords, SessionService sessions, MatHub.Services.Auth.AccountDataService accountData, TwoFactorService twoFactor) : AppPageModel
 {
     [BindProperty(SupportsGet = true)] public long? Id { get; set; }
 
@@ -29,6 +30,9 @@ public sealed class EditModel(AppDbContext db, AccountService accounts, Password
     public IReadOnlyList<string> IdentityPermissions { get; private set; } = [];
 
     public List<Choice> AccessRoles { get; private set; } = [];
+
+    /// <summary>The account has a second factor.</summary>
+    public bool TwoFactorOn { get; private set; }
 
     public bool IsNew => Id is null;
 
@@ -51,6 +55,7 @@ public sealed class EditModel(AppDbContext db, AccountService accounts, Password
             Role = user.Role;
             IsActive = user.IsActive;
             AccessRoleId = user.AccessRoleId;
+            TwoFactorOn = user.TwoFactor;
             IdentityPermissions = MatHub.Services.Access.Permission.Parse(user.IdentityPermissions).ToList();
         }
 
@@ -99,6 +104,18 @@ public sealed class EditModel(AppDbContext db, AccountService accounts, Password
         SessionService.Invalidate();
         Flash(Text.T("Common.Saved"));
         return LocalRedirect("/Admin/Users");
+    }
+
+    /// <summary>For somebody who lost the phone: the next sign-in asks for the password only.</summary>
+    public async Task<IActionResult> OnPostTwoFactorOffAsync()
+    {
+        if (!await twoFactor.DisableAsync(Me.Actor, Id ?? 0, null, HttpContext.RequestAborted))
+        {
+            return NotFound();
+        }
+
+        Flash(Text.T("TwoFactor.IsOff"));
+        return LocalRedirect($"/Admin/Users/Edit?id={Id}");
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()

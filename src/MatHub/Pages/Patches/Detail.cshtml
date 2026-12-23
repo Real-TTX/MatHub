@@ -1,0 +1,67 @@
+@page "/patches/{id:long}"
+@model MatHub.Pages.Patches.DetailModel
+@{
+    var p = Model.Patch;
+    ViewData["Title"] = p.Kb ?? p.Title;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Patches.Title"].Value, "/patches"), (p.Kb ?? p.Title, null) };
+}
+
+<div class="mat-cols">
+    <div class="mat-col-12 mat-col-lg-7">
+        <section class="mat-card mat-card--flush" aria-labelledby="on-title">
+            <div class="mat-card__head"><h2 class="mat-card__title" id="on-title">@Ui.Icon("monitor")@L["Clients.Title"] <span class="mat-badge mat-badge--soft">@Model.Clients.Count</span></h2></div>
+            <div class="mat-card__body">
+                <ul class="mat-itemlist mat-itemlist--lines-inset">
+                    @foreach (var c in Model.Clients)
+                    {
+                        <li class="mat-item"><a class="mat-item__main" href="/clients/@c.ClientId/patches">
+                            <span class="mat-item__lead">@Ui.Icon("monitor")</span>
+                            <span class="mat-item__body"><span class="mat-item__title">@c.Client</span><span class="mat-item__text">@Ui.When(c.Installed ?? c.Since, Model.Zone)@if (c.Error is not null) { <span class="mh-danger"> · @c.Error</span> }</span></span>
+                            <span class="mat-item__end"><span class="mat-pill mat-pill--@(c.State switch { PatchState.Installed => "ok", PatchState.Failed => "error", _ => "warn" })">@L["Patches.State." + c.State.ToString().ToLowerInvariant()]</span></span>
+                        </a></li>
+                    }
+                </ul>
+            </div>
+        </section>
+    </div>
+    <div class="mat-col-12 mat-col-lg-5">
+        <div class="mat-card">
+            <div class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("windows")@p.Title</h2></div>
+            <div class="mat-card__body">
+                <dl class="mh-dl">
+                    <dt>@L["Patches.Col.Decision"]</dt><dd><partial name="_PatchApproval" model="p.Approval" /></dd>
+                    <dt>@L["Patches.Col.Class"]</dt><dd><partial name="_PatchClass" model="p.Class" /></dd>
+                    @if (p.Severity is not null) { <dt>@L["Patches.Col.Severity"]</dt><dd>@L["Patches.Severity." + p.Severity]</dd> }
+                    @if (p.Kb is not null) { <dt>KB</dt><dd class="mat-mono">@p.Kb</dd> }
+                    @if (p.SizeBytes > 0) { <dt>@L["Patches.Size"]</dt><dd>@Ui.Bytes(p.SizeBytes)</dd> }
+                    <dt>@L["Patches.Col.Released"]</dt><dd>@Dates.Day(p.ReleasedDate is { } r ? DateOnly.FromDateTime(r) : null)</dd>
+                </dl>
+                @if (p.Url is not null && Uri.TryCreate(p.Url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http")
+                {
+                    <p class="mh-mt"><a href="@p.Url" target="_blank" rel="noopener noreferrer">@L["Patches.More"] @Ui.Icon("external")</a></p>
+                }
+            </div>
+        </div>
+        @if (Model.CanManage)
+        {
+            <section class="mat-card" aria-labelledby="decide-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="decide-title">@Ui.Icon("check-circle")@L["Patches.Decide"]</h2></div>
+                <div class="mat-card__body">
+                    <div class="mat-btn-row mat-btn-row--plain">
+                        @if (Model.CanDecide)
+                        {
+                            foreach (var (approval, key, icon) in new[] { (PatchApproval.Approved, "Patches.Approve", "check"), (PatchApproval.Declined, "Patches.Decline", "x"), (PatchApproval.Open, "Patches.Reopen", "undo") }.Where(x => x.Item1 != p.Approval))
+                            {
+                                <form method="post" asp-page-handler="Decide" asp-route-approval="@approval"><button type="submit" class="mat-btn mat-btn--@(approval == PatchApproval.Approved ? "primary" : "secondary")">@Ui.Icon(icon)<span>@L[key]</span></button></form>
+                            }
+                        }
+                        @if (p.Approval != PatchApproval.Declined && Model.Clients.Any(c => c.State != PatchState.Installed))
+                        {
+                            <form method="post" asp-page-handler="Install"><button type="submit" class="mat-btn mat-btn--secondary" data-confirm="@L["Patches.InstallOne.Confirm", Model.Clients.Count(c => c.State != PatchState.Installed)]" data-confirm-ok="@L["Patches.InstallNow"]">@Ui.Icon("download")<span>@L["Patches.InstallNow"]</span></button></form>
+                        }
+                    </div>
+                </div>
+            </section>
+        }
+    </div>
+</div>
