@@ -37,7 +37,7 @@ export class Machine {
       // no virtualization inside: Windows would protect itself with a third layer and crawl
       '-cpu', 'host,vmx=off,svm=off,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_runtime,hv_synic,hv_stimer',
       ...(bios ? [] : ['-drive', 'if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd', '-drive', `if=pflash,format=raw,file=${at('vars.fd')}`]),
-      '-drive', `file=${at('disk.qcow2')},if=none,id=disk,format=qcow2,cache=unsafe,discard=unmap`, '-device', 'nvme,drive=disk,serial=mathub,bootindex=2',
+      '-drive', `file=${at('disk.qcow2')},if=none,id=disk,format=qcow2,cache=unsafe,discard=unmap`, '-device', bios ? 'ide-hd,drive=disk,serial=mathub,bus=ide.2,bootindex=2' : 'nvme,drive=disk,serial=mathub,bootindex=2', // the BIOS of QEMU cannot read an NVMe disk after the network
       ...(iso ? [
         '-drive', `file=${iso},if=none,id=setup,media=cdrom,readonly=on`, '-device', 'ide-cd,id=setupcd,drive=setup,bus=ide.0,bootindex=3',
         '-drive', `file=${at('answer.iso')},if=none,id=answer,media=cdrom,readonly=on`, '-device', 'ide-cd,drive=answer,bus=ide.1',
