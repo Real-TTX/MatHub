@@ -72,7 +72,15 @@ const ready = pages && await check('Windows 11 installs itself, a normal user is
   const start = Date.now();
   await vm.start({ iso });
   let pictures = 0;
-  await until('Windows', 40 * 60, async () => {
+  let again = 0; // Windows restarts after about five minutes; a virtual computer that has not after fifteen is frozen: once more from the beginning (this is not what is tested)
+  await until('Windows', 55 * 60, async () => {
+    if (!vm.restarts && !again && Date.now() - start > 15 * 60_000) {
+      await vm.screen('frozen');
+      await vm.giveUp();
+      say('  the setup of Windows froze: once more');
+      again = Date.now();
+      await vm.start({ iso });
+    }
     if (vm.gone) throw new Error(vm.gone);
     if (Date.now() - start > pictures * 180_000) await vm.screen(`setup-${String(++pictures).padStart(2, '0')}`);
     return vm.here('system') && vm.here('person');
@@ -86,7 +94,7 @@ const ready = pages && await check('Windows 11 installs itself, a normal user is
   must(/administrator: False/.test(who), who);
   await sleep(20000);
   await vm.screen('desktop');
-  return `${minutes(start)}: ${os} (${await windowsBuild()}), ${who}`;
+  return `${minutes(again || start)}${again ? ' (second try, the first one froze)' : ''}: ${os} (${await windowsBuild()}), ${who}`;
 });
 
 // ---- what the checks have in common ---------------------------------------------------------------------------------------------------------------------

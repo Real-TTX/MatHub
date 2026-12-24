@@ -28,11 +28,12 @@ export class Machine {
     if (!bios) fs.copyFileSync('/usr/share/OVMF/OVMF_VARS_4M.fd', at('vars.fd'));
     if (iso) {
       execFileSync('genisoimage', ['-quiet', '-J', '-r', '-V', 'ANSWER', '-o', at('answer.iso'), new URL('vm/cd', import.meta.url).pathname]);
-      http.createServer((request, response) => this.#channel(request, response)).listen(4918, '0.0.0.0');
+      this.server ??= http.createServer((request, response) => this.#channel(request, response)).listen(4918, '0.0.0.0');
     }
 
     const log = fs.openSync(path.join(this.out, 'qemu.log'), 'a');
-    this.process = spawn('qemu-system-x86_64', [
+    fs.rmSync(at('qmp'), { force: true });
+    const machine = this.process = spawn('qemu-system-x86_64', [
       '-name', 'windows', '-machine', 'q35,accel=kvm,smm=off,hpet=off', '-smp', '4,sockets=1,cores=4', '-m', '8192', '-rtc', 'base=utc,driftfix=slew',
       // no virtualization inside: Windows would protect itself with a third layer and crawl
       '-cpu', 'host,vmx=off,svm=off,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_runtime,hv_synic,hv_stimer',
@@ -47,7 +48,8 @@ export class Machine {
       '-device', 'qemu-xhci', '-device', 'usb-tablet', '-vga', 'std', '-display', 'none', '-monitor', 'none',
       '-qmp', `unix:${at('qmp')},server=on,wait=off`,
     ], { stdio: ['ignore', log, log] });
-    this.process.on('exit', code => { this.gone = `QEMU ended (${code}): ${fs.readFileSync(path.join(this.out, 'qemu.log'), 'utf8').slice(-600)}`; say(this.gone); });
+    this.gone = undefined;
+    machine.on('exit', code => { if (machine !== this.process) return; this.gone = `QEMU ended (${code}): ${fs.readFileSync(path.join(this.out, 'qemu.log'), 'utf8').slice(-600)}`; say(this.gone); });
     await until('QEMU', 20, () => this.gone || fs.existsSync(at('qmp')), 200);
     if (this.gone) throw new Error(this.gone);
     await this.#connect(at('qmp'));
@@ -68,6 +70,7 @@ export class Machine {
           const m = JSON.parse(line);
           if (m.QMP) this.qmp('qmp_capabilities').then(done, failed);
           else if (m.event === 'RESET') { this.restarts++; this.#seen = {}; say(`  [the computer starts: ${this.restarts}${m.data?.guest ? '' : ', from outside'}]`); }
+          else if (['STOP', 'BLOCK_IO_ERROR', 'GUEST_PANICKED', 'WATCHDOG'].includes(m.event)) say(`  [QEMU: ${line.trim()}]`);
           else if (m.event === 'SHUTDOWN' && m.data?.reason !== 'guest-reset') say(`  [QEMU: ${line.trim()}]`);
           else if ('return' in m) this.#commands.shift()?.done(m.return);
           else if (m.error) this.#commands.shift()?.failed(new Error(m.error.desc));
@@ -164,5 +167,18 @@ export class Machine {
 
   stop() {
     this.process?.kill();
+  }
+
+  /** The computer froze: what QEMU says about it, then its end. The next start() makes a new one. */
+  async giveUp() {
+    const state = await this.qmp('query-status').then(JSON.stringify, e => e.message);
+    const registers = await this.qmp('human-monitor-command', { 'command-line': 'info registers -a' }).catch(e => e.message);
+    say(`  [frozen: ${state}; ${(String(registers).match(/RIP=\S+|HLT=\d/g) ?? []).join(' ')}]`);
+    const old = this.process;
+    this.process = undefined;
+    this.socket.destroy();
+    this.#commands = [];
+    this.restarts = 0;
+    await new Promise(done => { old.once('exit', done); old.kill('SIGKILL'); });
   }
 }
