@@ -76,7 +76,11 @@ public sealed class BootTests
         Assert.Contains("mathub-setup.cmd", BootService.WinPeShell());
         var cmd = BootService.SetupCommand(task, profile, Protection);
         Assert.Contains(@"net use Z: ""\\files\deploy\win11"" /user:""LAB\deploy"" ""share-pass""", cmd);
-        Assert.Contains(@"Z:\setup.exe /unattend:X:\Windows\System32\autounattend.xml", cmd);
+        Assert.Contains(@"set setup=Z:\sources\setup.exe", cmd);
+        Assert.Contains(@"%setup% /unattend:X:\Windows\System32\autounattend.xml", cmd);
+        // a setup that ends without an installation is said on the screen, no silent restart into an empty disk
+        Assert.True(cmd.IndexOf("goto stopped", StringComparison.Ordinal) < cmd.IndexOf(":stopped", StringComparison.Ordinal));
+        Assert.All(cmd.Split("\r\n").Where(l => l.StartsWith("goto ", StringComparison.Ordinal)), l => Assert.Contains($"\r\n:{l[5..]}\r\n", cmd));
         Assert.Contains("\r\n", cmd);
     }
 

@@ -65,13 +65,13 @@ async function boots(vm, mac, platform, seconds = 300) {
   return `after ${Math.round((Date.now() - start) / 1000)} s: ${d.join(' ; ')}`;
 }
 
-// waits for the end of an installation, with a picture every three minutes
+// waits for the end of an installation, with a picture every 20 seconds at first and every three minutes later
 async function installs(vm, mac, seconds) {
   const start = Date.now();
   let pictures = 0;
   await until('the end of the installation', seconds, async () => {
     must(!vm.gone, vm.gone);
-    if (Date.now() - start > pictures * 180_000) await vm.screen(`${vm.name}-install-${String(++pictures).padStart(2, '0')}`);
+    if (Date.now() - start > (pictures < 12 ? pictures * 20_000 : (pictures - 11) * 180_000 + 60_000)) await vm.screen(`${vm.name}-install-${String(++pictures).padStart(2, '0')}`);
     return status(mac) === completed;
   }, 5000);
   return minutes(start);
@@ -128,7 +128,7 @@ async function windows() {
   });
   if (!booted) return;
 
-  const installed = await check('Windows PE, the setup from the share, the agent enrolls: the task is completed', async () => installs(vm, mac, 90 * 60));
+  const installed = await check('Windows PE, the setup from the share, the agent enrolls: the task is completed', async () => installs(vm, mac, 60 * 60));
   await vm.screen('uefi-after');
   if (!installed) return;
 
