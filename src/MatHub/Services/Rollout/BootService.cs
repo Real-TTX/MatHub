@@ -142,19 +142,23 @@ public static class BootService
                 }
 
                 var args = Fill(linux.KernelArguments ?? string.Empty, task, profile, baseUrl, protection);
-                return $"""
-                    #!ipxe
-                    echo MatHub: installing {Clean(task.HostName)} with {Clean(profile.Name)} ...
-                    kernel {baseUrl}/boot/images/{linux.Id}/kernel initrd=initrd {Clean(args)}
-                    initrd {baseUrl}/boot/images/{linux.Id}/initrd initrd
-                    boot
-
-                    """;
+                return LinuxScript($"installing {Clean(task.HostName)} with {Clean(profile.Name)} ...", $"{baseUrl}/boot/images/{linux.Id}", Clean(args));
             default:
                 var custom = Fill(profile.IpxeScript ?? string.Empty, task, profile, baseUrl, protection).Replace("\r\n", "\n", StringComparison.Ordinal);
                 return custom.StartsWith("#!ipxe", StringComparison.Ordinal) ? custom + "\n" : "#!ipxe\n" + custom + "\n";
         }
     }
+
+    /// <summary>Starts the installer of a distribution. The name of the initrd comes before its address: behind it, iPXE would put the file as a plain file into an archive of its own,
+    /// and the kernel finds no root file system.</summary>
+    public static string LinuxScript(string says, string imageUrl, string arguments) => $"""
+        #!ipxe
+        echo MatHub: {says}
+        kernel {imageUrl}/kernel initrd=initrd {arguments}
+        initrd --name initrd {imageUrl}/initrd
+        boot
+
+        """;
 
     // ---- the files of a task ------------------------------------------------------------------------------------------------------
 

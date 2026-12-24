@@ -72,11 +72,14 @@ const ready = pages && await check('Windows 11 installs itself, a normal user is
   const start = Date.now();
   await vm.start({ iso });
   let pictures = 0;
-  await until('Windows', 75 * 60, async () => {
+  await until('Windows', 40 * 60, async () => {
     if (vm.gone) throw new Error(vm.gone);
     if (Date.now() - start > pictures * 180_000) await vm.screen(`setup-${String(++pictures).padStart(2, '0')}`);
     return vm.here('system') && vm.here('person');
-  }, 5000);
+  }, 5000).catch(async e => {
+    await vm.explain('why');
+    throw new Error(`${e.message} (SYSTEM ${vm.here('system') ? 'answers' : 'is silent'}, the person ${vm.here('person') ? 'answers' : 'is silent'})`);
+  });
   await vm.dropIso();
   const os = await system(`$o=Get-CimInstance Win32_OperatingSystem; "$($o.Caption) $($o.BuildNumber)"`);
   const who = await person(`$p=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent()); "$($p.Identity.Name), administrator: $($p.IsInRole('Administrators'))"`);

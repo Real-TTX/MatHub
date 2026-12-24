@@ -87,6 +87,31 @@ export class Machine {
     return this.qmp('screendump', { filename: path.join(this.out, `${name}.png`), format: 'png' }).catch(e => say(`no picture ${name}: ${e.message}`));
   }
 
+  /** Types on the keyboard of the virtual computer (US layout); "\n" is Enter. */
+  async type(text) {
+    const plain = { ' ': 'spc', '\n': 'ret', '-': 'minus', '=': 'equal', '[': 'bracket_left', ']': 'bracket_right', ';': 'semicolon', "'": 'apostrophe', '\\': 'backslash', ',': 'comma', '.': 'dot', '/': 'slash' };
+    const shifted = { ':': 'semicolon', '"': 'apostrophe', '|': 'backslash', '?': 'slash', '*': '8', '(': '9', ')': '0', '$': '4', '_': 'minus', '{': 'bracket_left', '}': 'bracket_right' };
+    for (const c of text) {
+      const key = plain[c] ?? shifted[c] ?? c.toLowerCase();
+      await this.keys(...(shifted[c] || /[A-Z]/.test(c) ? ['shift', key] : [key]));
+    }
+  }
+
+  async keys(...names) {
+    await this.qmp('send-key', { keys: names.map(data => ({ type: 'qcode', data })), 'hold-time': 40 });
+    await sleep(70);
+  }
+
+  /** The channel does not answer: a PowerShell on the desktop shows why, as a picture. */
+  async explain(name) {
+    await this.keys('esc');
+    await this.keys('meta_l', 'r');
+    await sleep(3000);
+    await this.type('powershell -noexit -file C:\\vm\\why.ps1\n');
+    await sleep(25_000);
+    await this.screen(name);
+  }
+
   /** The power goes: no word to Windows. */
   cut() {
     return this.qmp('system_reset');

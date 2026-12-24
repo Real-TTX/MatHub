@@ -89,5 +89,15 @@ public sealed class BootTests
     }
 
     [Fact]
+    public void A_Linux_gets_its_initrd_as_its_root_and_not_as_a_file_inside_of_it()
+    {
+        var lines = BootService.LinuxScript("installing", "http://mathub/boot/images/3", "auto=true").Split('\n').Select(l => l.Trim()).ToList();
+        Assert.Equal("#!ipxe", lines[0]);
+        Assert.Contains("kernel http://mathub/boot/images/3/kernel initrd=initrd auto=true", lines);
+        // nothing behind the address: iPXE takes that as the path of a plain file, and the kernel panics without a root
+        Assert.Contains("initrd --name initrd http://mathub/boot/images/3/initrd", lines);
+    }
+
+    [Fact]
     public void A_computer_without_a_task_boots_from_its_disk() => Assert.Contains("exit", BootService.LocalScript("no task"));
 }
