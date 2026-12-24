@@ -32,7 +32,14 @@ The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLO
   `EnterpriseTests` compliance, windows, rings, the second factor (RFC 6238), reports, licences, and that each is closed without its permission.
 - **The agent on a real Windows** (`tests/windows/agent.mjs`, job `windows-agent` of build.yml, by hand: `gh workflow run build.yml --ref <branch> -f windows=true`): server and agent on
   throwaway machines of GitHub – `live` (processes, services, messages, crash, self-update, uninstall), `updates` (one update, the question before a restart) and `ring` (a ring installs by itself).
-  Run it after every change to `src/MatHub.Agent`. A restart is taken back there (`shutdown /a`): that the agent is back after a real one is not covered. The script refuses to run anywhere else.
+  Run it after every change to `src/MatHub.Agent`. A restart is taken back there (`shutdown /a`). The script refuses to run anywhere else.
+- **Real restarts** (`tests/windows/restart.mjs`, job `windows-vm`, `-f vm=true`, up to three hours): a Windows 11 (evaluation version of Microsoft, loaded per run, never kept) in QEMU on a runner
+  of GitHub, a normal user signed in: a job that restarts, a sequence across a restart, a ring with the big update of the month and its question, a power cut. `vm/cd` is the CD with the answers;
+  `vm/cd/root/vm/channel.ps1` runs what the test asks for, as SYSTEM and as the person; when it stays silent, `why.ps1` puts the reason on a picture (`why.png`).
+- **Network boot** (`tests/windows/pxe.mjs`, job `pxe`, `-f pxe=both`, or one half: `windows`, `linux`): `pxe.sh` builds a network of its own (dnsmasq as the page "Setting up" says, a share with the files of Windows, MatHub's
+  container), empty computers in QEMU boot from it: `windows` (UEFI, Windows PE, the setup from the share, the agent enrolls) and `linux` (BIOS, Debian with a preseed; a computer without a task goes to
+  its disk). Run it after every change to `Services/Rollout`, `netboot/` or the loaders in the Dockerfile. `common.mjs` = the checks and what a person does in MatHub, `machine.mjs` = a computer in QEMU.
+  Both need the disk and the memory of a runner: never on the developer's computer or a server of ours.
 - **Run / test the app: always rebuild the container** (`./scripts/redeploy.ps1`, `-Clean` for empty volumes). CSS, JS and cshtml are baked into the image.
 - **Test account (always):** `admin@example.com` / `Start12345` – the first account of a fresh stack (it becomes the administrator).
 - **The agent's windows** can be tested as a normal user too: `mathub-agent run` and `mathub-agent tray --auto --snapshot <folder>` with the same
@@ -82,7 +89,8 @@ src/MatHub
                              ScriptFiles (ScriptFileStore /data/scripts/{id}/, ScriptFileService: uploads, the files of a job, AllowedAsync), SecretService (DataProtection; ResolveAsync for a run), ScriptTester (a test from the editor on the person's computer, User.TestClientId;
                              trial runs: CompileBlocks/CompileFlow(dryRun) say what an action would do – DryRunSafe runs as it is – code is only parsed),
                              ScriptEndpoints (/live/scripts/compile, /live/scripts/{id}/test, /live/runs/{id})
-  Services/Rollout/          RolloutService (images, profiles, tasks, devices), BootService (iPXE scripts, winpeshl.ini, mathub-setup.cmd, autounattend.xml), BootEndpoints (/boot/*),
+  Services/Rollout/          RolloutService (images, profiles, tasks, devices), BootService (iPXE scripts, winpeshl.ini, mathub-setup.cmd, autounattend.xml; for wimboot a file's name stands behind its address, for a Linux initrd before it: `--name`), BootEndpoints (/boot/*;
+                             `/boot/task/{token}/done` = `{done}` in an answer file: a computer without an agent says that it is ready, CompleteAsync),
                              TftpServer (+ TftpServerInfo), NetbootFiles (bundled loaders in /app/netboot, own ones and images in /data/netboot)
   Services/                  ActivityLog, SearchService (/live/search), InstanceService (numbers, settings, housekeeping), MenuService, JobUi, Ui, ListModels, Dates …
   MatPlatform/               copy of the shared package (MatDesign, 2.6). Never edit here.

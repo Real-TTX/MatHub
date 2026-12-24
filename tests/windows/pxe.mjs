@@ -244,7 +244,10 @@ d-i preseed/late_command string wget -O /dev/null {done}
   await check('The next start goes to the disk', async () => {
     const count = Number(device(mac)[4]);
     await until('the next question at MatHub', 300, () => Number(device(mac)[4]) > count);
+    const start = Date.now();
+    let pictures = 0;
     const lease = await until('Debian on the network', 300, async () => {
+      if (Date.now() - start > pictures * 20_000 && pictures < 9) await bios.screen(`bios-disk-${++pictures}`);
       const line = fs.readFileSync('/tmp/dnsmasq.leases', 'utf8').split('\n').find(l => l.includes(mac));
       const address = line?.split(' ')[2];
       return address && await new Promise(done => net.connect({ host: address, port: 22, timeout: 3000 }).once('data', d => done(`${line} ${d.toString().trim()}`)).once('error', () => done('')).once('timeout', () => done('')));

@@ -17,8 +17,9 @@ on:
         default: false
       pxe:
         description: 'Only test the network boot (PXE): empty virtual computers install Windows 11 and Debian over MatHub – pushes no image'
-        type: boolean
-        default: false
+        type: choice
+        options: ['no', both, windows, linux]
+        default: 'no'
 
 permissions:
   contents: read
@@ -165,15 +166,15 @@ jobs:
           path: windows-out
           retention-days: 7
 
-  # The network boot for real: tests/windows/pxe.sh (the network, the share, MatHub in its container) and pxe.mjs (by hand only: gh workflow run build.yml --ref <branch> -f pxe=true)
+  # The network boot for real: tests/windows/pxe.sh (the network, the share, MatHub in its container) and pxe.mjs (by hand only: gh workflow run build.yml --ref <branch> -f pxe=both|windows|linux)
   pxe:
-    if: github.event_name == 'workflow_dispatch' && inputs.pxe
+    if: github.event_name == 'workflow_dispatch' && inputs.pxe != 'no'
     runs-on: ubuntu-24.04 # the browser of Playwright does not know 26.04 yet
     timeout-minutes: 200
     strategy:
       fail-fast: false
       matrix:
-        part: [windows, linux]
+        part: ${{ fromJSON(inputs.pxe == 'windows' && '["windows"]' || inputs.pxe == 'linux' && '["linux"]' || '["windows","linux"]') }}
     env:
       MATHUB_OUT: ${{ github.workspace }}/windows-out
     steps:
@@ -209,7 +210,7 @@ jobs:
           retention-days: 7
 
   build:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.windows || inputs.vm || inputs.pxe)) }}
+    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.windows || inputs.vm || inputs.pxe != 'no')) }}
     runs-on: ubuntu-latest
 
     # the tests of the business layer run against a real PostgreSQL (each test creates and drops a database of its own)
