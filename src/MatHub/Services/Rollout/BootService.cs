@@ -237,12 +237,13 @@ public static class BootService
             "ping -n 6 127.0.0.1 >nul",
             "goto connect",
             ":setup",
-            // the setup itself: the setup.exe beside it only starts it, and on newer media it gives up in Windows PE without a word
+            // the setup itself; the setup.exe in the root of the media is only its starter for a running Windows
             "set setup=Z:\\sources\\setup.exe",
             "if not exist %setup% set setup=Z:\\setup.exe",
             "if not exist %setup% goto nosetup",
             "%setup% /unattend:X:\\Windows\\System32\\autounattend.xml",
             "set code=%errorlevel%",
+            "if \"%code%\"==\"5\" echo MatHub: the account of the share may read setup.exe, but not run it: give it 'read and execute' (Samba, NAS: 'acl allow execute always = yes').",
             "if not \"%code%\"==\"0\" goto stopped",
             // it is over: restart into what it put on the disk – when there is something
             "for %%d in (C D E F G H I) do if exist \"%%d:\\Windows\\System32\\ntoskrnl.exe\" exit /b 0",

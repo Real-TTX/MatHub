@@ -127,7 +127,7 @@ The protocol is one source file for both sides: [`src/MatHub.Shared/AgentProtoco
 4. **Task**: MAC address + computer name + profile. At the next network boot the computer installs itself; the next boots go to its disk, and the task is
    done when the agent of the new installation enrolls – or when the installer opens `{done}` (Linux: `wget -O- {done}` at the end of the answer file).
 
-**Rollout → Setting up** shows what the network needs and whether the TFTP server listens. Use an account for the share that may only read it.
+**Rollout → Setting up** shows what the network needs and whether the TFTP server listens. Use an account for the share that may read and run its files, but not change them (on Samba or a NAS: `acl allow execute always = yes`, else `setup.exe` ends with "Access is denied").
 
 - **Secure Boot**: MatHub's iPXE and wimboot are built from source (pinned releases) and not signed by Microsoft. Switch Secure Boot off for the installation,
   or chain a signed iPXE shim that loads `autoexec.ipxe` from MatHub.

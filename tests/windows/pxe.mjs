@@ -71,6 +71,7 @@ async function installs(vm, mac, seconds) {
   let pictures = 0;
   await until('the end of the installation', seconds, async () => {
     must(!vm.gone, vm.gone);
+    must(vm.restarts || Date.now() - start < 25 * 60_000, 'no restart within 25 minutes: the installation did not begin, see the pictures');
     if (Date.now() - start > (pictures < 12 ? pictures * 20_000 : (pictures - 11) * 180_000 + 60_000)) await vm.screen(`${vm.name}-install-${String(++pictures).padStart(2, '0')}`);
     return status(mac) === completed;
   }, 5000);

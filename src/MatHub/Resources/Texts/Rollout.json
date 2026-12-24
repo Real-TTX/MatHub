@@ -74,7 +74,7 @@
   "Profiles.NoImage": { "en": "None", "de": "Keines" },
   "Profiles.Windows": { "en": "Windows setup", "de": "Windows-Setup" },
   "Profiles.SourcePath": { "en": "Installation share", "de": "Installationsfreigabe" },
-  "Profiles.SourcePath.Hint": { "en": "The folder with setup.exe (the contents of the Windows ISO).", "de": "Der Ordner mit setup.exe (der Inhalt der Windows-ISO)." },
+  "Profiles.SourcePath.Hint": { "en": "The folder with setup.exe (the contents of the Windows ISO). The user needs \"read and execute\".", "de": "Der Ordner mit setup.exe (der Inhalt der Windows-ISO). Der Benutzer braucht „Lesen und Ausführen“." },
   "Profiles.Source.Required": { "en": "Please enter the installation share.", "de": "Bitte die Installationsfreigabe eingeben." },
   "Profiles.SourceUser": { "en": "User of the share", "de": "Benutzer der Freigabe" },
   "Profiles.SourcePassword": { "en": "Password of the share", "de": "Passwort der Freigabe" },

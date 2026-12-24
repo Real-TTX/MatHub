@@ -53,7 +53,7 @@ if [ "$part" = windows ]; then
   find "$vm/media" -maxdepth 1 | head -20
   sudo useradd -M -s /usr/sbin/nologin deploy
   printf 'Start12345\nStart12345\n' | sudo smbpasswd -a -s deploy
-  printf '[global]\nserver role = standalone server\nmap to guest = never\nlog level = 1\n[win11]\npath = %s\nread only = yes\nvalid users = deploy\nforce user = %s\n' "$vm/media" "$USER" | sudo tee /etc/samba/smb.conf
+  printf '[global]\nserver role = standalone server\nmap to guest = never\nlog level = 1\n[win11]\npath = %s\nread only = yes\nvalid users = deploy\nacl allow execute always = yes\nforce user = %s\n' "$vm/media" "$USER" | sudo tee /etc/samba/smb.conf
   sudo smbd -D
   # what somebody uploads as the boot image. The virtual computer has no TPM and no Secure Boot: LabConfig, the switch of the setup for test machines, goes into Windows PE
   mkdir -p "$vm/image" "$vm/hive"
