@@ -33,9 +33,11 @@ public static class WindowsUpdate
                 $ids = @(foreach ($c in $u.Categories) { [string]$c.CategoryID })
                 $class = 'quality'
                 if ($u.Type -eq 2) { $class = 'driver' } else { foreach ($id in $classes.Keys) { if ($ids -contains $id) { $class = $classes[$id]; break } } }
+                # a cumulative update adds up every variant of its files (97 GB): no size is better than that one
+                $size = [int64]$u.MaxDownloadSize; if ($size -gt 20GB) { $size = 0 }
                 [pscustomobject]@{
                     updateId = [string]$u.Identity.UpdateID; title = [string]$u.Title; kb = $(if ($u.KBArticleIDs.Count) { 'KB' + $u.KBArticleIDs.Item(0) } else { $null })
-                    severity = $(if ($u.MsrcSeverity) { ([string]$u.MsrcSeverity).ToLowerInvariant() } else { $null }); class = $class; sizeBytes = [int64]$u.MaxDownloadSize
+                    severity = $(if ($u.MsrcSeverity) { ([string]$u.MsrcSeverity).ToLowerInvariant() } else { $null }); class = $class; sizeBytes = $size
                     released = $(if ($u.LastDeploymentChangeTime) { $u.LastDeploymentChangeTime.ToString('yyyy-MM-ddT00:00:00Z') } else { $null })
                     url = $(if ($u.MoreInfoUrls.Count) { [string]$u.MoreInfoUrls.Item(0) } elseif ($u.SupportUrl) { [string]$u.SupportUrl } else { $null })
                 }

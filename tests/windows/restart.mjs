@@ -196,7 +196,7 @@ async function updates() {
     await page.goto(`${base}/clients/${id}/patches`);
     await shot('missing');
     must(missing().length > 0, `nothing is missing (${client('"PatchScanError"')})`);
-    return `Windows ${first}: ${missing().length} updates, the biggest ${(Number(missing()[0][2]) / 1e9).toFixed(1)} GB`;
+    return `Windows ${first}: ${missing().length} updates`;
   });
   if (!found) return;
 

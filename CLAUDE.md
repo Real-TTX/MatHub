@@ -107,7 +107,7 @@ src/MatHub.Agent             Program (commands), Setup (install/enroll/uninstall
                              restart that asks), LiveWorker (the open /wait: processes, services, events, console, message; beside the jobs), Winget (locate as SYSTEM, read its tables),
                              Updater (self-update, apply-update), AgentConfig (DPAPI, ACL), AgentInfo (names of AGENT-01, version and channel, folders, pipe names),
                              AgentStatus (conditions, the four tray states, the snapshot, AgentStatusBoard), StatusPipe (the status channel `mathub-agent-status`), InstalledApp (the values of the entry),
-                             UiBroker (the named pipe of the service: kiosk, dialogs; AgentSignal wakes the loop; UiPipe = the client, `ask`; PipeTrust checks the server process)
+                             UiBroker (the named pipe of the service: kiosk, dialogs; AgentSignal wakes the loop; UiPipe = the client, `ask`; PipeTrust: the pipe must belong to SYSTEM or the administrators)
                              a console program with windows: tray, kiosk and the uninstall window leave a console of their own (UiApp.LeaveOwnConsole, consoleAllocationPolicy in app.manifest),
                              Sessions (the service starts the tray in the session of everybody who is signed in: after an installation and after an update)
   src/MatHub.Agent/MatDesktop  a COPY of MatDesktop's tokens (MatTokens.g.cs, MatColor.cs, MatPalette.cs + matdesktop.version): never edit, copy again
@@ -136,8 +136,8 @@ block "PowerShell" and the check "PowerShell is true" are code by intent. A new 
 texts (`Blocks.Type/Hint/Field/Option.*`); `ScriptTests` compiles every action. Secrets reach only the run whose script names them (`SecretsIn`), as
 environment variables; the agent masks their values; a trial run (origin "trial") gets none. The kiosk pipe: local users only (NETWORK denied); the kiosk
 ops for every signed-in user (it offers what the kiosk shows anyway, the name logged is the caller's), `ask` (a dialog) only from SYSTEM or an administrator,
-a dialog is answered only by the user it was shown to (clients connect with Identification); the service creates it first, clients check the server is the
-installed agent. A role limited to groups cannot widen its reach: no changes to the kind or rules of a group, to keys of other groups, to scripts/sequences the
+a dialog is answered only by the user it was shown to (clients connect with Identification); the service creates it first, clients check who
+owns the pipe (never by opening the process of the service: a normal user may not, and would see no message and no kiosk). A role limited to groups cannot widen its reach: no changes to the kind or rules of a group, to keys of other groups, to scripts/sequences the
 kiosk offers beyond its reach (`KioskService.OfferedBeyondAsync`), no rollout of a MAC it does not reach. Re-enrollment by machine id while the agent still
 calls makes the client wait for an approval; a rollout takes over the client of its MAC. Forwarded headers only from `MAT_TRUSTED_PROXIES` (default: loopback
 and private networks). A culture set inside an async method is gone when it returns: return it and set it in the caller. The files of a rollout task are served only while it runs,

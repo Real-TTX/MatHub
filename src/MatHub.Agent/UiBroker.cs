@@ -407,48 +407,24 @@ public static class UiPipe
     }
 }
 
-/// <summary>Whether the process at the other end of the pipe is the installed agent (a test as a normal user trusts its own pipe).</summary>
+/// <summary>
+/// Whether the service made the pipe (a test as a normal user trusts its own pipe): it belongs to SYSTEM or to the administrators, and nobody else can make one that does.
+/// Not the program at the other end: a normal user may not even open a process of SYSTEM, so nobody without administrator rights would ever see a message or the kiosk.
+/// </summary>
 public static class PipeTrust
 {
-    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool GetNamedPipeServerProcessId(IntPtr pipe, out uint processId);
+    public static bool ServerIsAgent(NamedPipeClientStream pipe) => AgentInfo.OwnDataDirectory || OfTheSystem(pipe);
 
-    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr OpenProcess(uint access, bool inherit, uint processId);
-
-    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-    private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder name, ref uint size);
-
-    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
-    private static extern bool CloseHandle(IntPtr handle);
-
-    public static bool ServerIsAgent(NamedPipeClientStream pipe)
+    internal static bool OfTheSystem(NamedPipeClientStream pipe)
     {
-        if (AgentInfo.OwnDataDirectory)
-        {
-            return true;
-        }
-
-        if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle.DangerousGetHandle(), out var pid))
-        {
-            return false;
-        }
-
-        var process = OpenProcess(0x1000, false, pid);
-        if (process == IntPtr.Zero)
-        {
-            return false;
-        }
-
         try
         {
-            var name = new StringBuilder(1024);
-            var size = (uint)name.Capacity;
-            return QueryFullProcessImageName(process, 0, name, ref size) && string.Equals(name.ToString(), AgentInfo.InstalledExe, StringComparison.OrdinalIgnoreCase);
+            return pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier)) is SecurityIdentifier owner
+                && (owner.IsWellKnown(WellKnownSidType.LocalSystemSid) || owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid));
         }
-        finally
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            CloseHandle(process);
+            return false;
         }
     }
 }
