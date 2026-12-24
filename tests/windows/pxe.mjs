@@ -130,6 +130,7 @@ async function windows() {
   if (!booted) return;
 
   const installed = await check('Windows PE, the setup from the share, the agent enrolls: the task is completed', async () => installs(vm, mac, 60 * 60));
+  if (!installed) await vm.state();
   await vm.screen('uefi-after');
   if (!installed) return;
 

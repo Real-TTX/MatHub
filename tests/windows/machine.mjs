@@ -38,7 +38,7 @@ export class Machine {
       // no virtualization inside: Windows would protect itself with a third layer and crawl
       '-cpu', 'host,vmx=off,svm=off,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_runtime,hv_synic,hv_stimer',
       ...(bios ? [] : ['-drive', 'if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd', '-drive', `if=pflash,format=raw,file=${at('vars.fd')}`]),
-      '-drive', `file=${at('disk.qcow2')},if=none,id=disk,format=qcow2,cache=unsafe,discard=unmap`, '-device', bios ? 'ide-hd,drive=disk,serial=mathub,bus=ide.2,bootindex=2' : 'nvme,drive=disk,serial=mathub,bootindex=2', // the BIOS of QEMU cannot read an NVMe disk after the network
+      '-drive', `file=${at('disk.qcow2')},if=none,id=disk,format=qcow2,cache=unsafe`, '-device', 'ide-hd,drive=disk,serial=mathub,bus=ide.2,bootindex=2', // SATA: with the NVMe disk of QEMU the setup of Windows froze twice, and its BIOS cannot read one
       ...(iso ? [
         '-drive', `file=${iso},if=none,id=setup,media=cdrom,readonly=on`, '-device', 'ide-cd,id=setupcd,drive=setup,bus=ide.0,bootindex=3',
         '-drive', `file=${at('answer.iso')},if=none,id=answer,media=cdrom,readonly=on`, '-device', 'ide-cd,drive=answer,bus=ide.1',
@@ -169,11 +169,16 @@ export class Machine {
     this.process?.kill();
   }
 
-  /** The computer froze: what QEMU says about it, then its end. The next start() makes a new one. */
-  async giveUp() {
+  /** What QEMU says about a computer that no longer moves. */
+  async state() {
     const state = await this.qmp('query-status').then(JSON.stringify, e => e.message);
     const registers = await this.qmp('human-monitor-command', { 'command-line': 'info registers -a' }).catch(e => e.message);
-    say(`  [frozen: ${state}; ${(String(registers).match(/RIP=\S+|HLT=\d/g) ?? []).join(' ')}]`);
+    say(`  [QEMU: ${state}; ${(String(registers).match(/RIP=\S+|HLT=\d/g) ?? []).join(' ')}]`);
+  }
+
+  /** The computer froze: its state, then its end. The next start() makes a new one. */
+  async giveUp() {
+    await this.state();
     const old = this.process;
     this.process = undefined;
     this.socket.destroy();
