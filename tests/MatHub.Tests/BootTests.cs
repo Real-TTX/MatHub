@@ -46,8 +46,15 @@ public sealed class BootTests
         Assert.Equal("6", doc.Descendants(u + "Value").First().Value);
         Assert.Equal(partition.ToString(System.Globalization.CultureInfo.InvariantCulture), doc.Descendants(u + "InstallTo").Single().Element(u + "PartitionID")!.Value);
         Assert.Equal("S3cret&<>\"", doc.Descendants(u + "AdministratorPassword").Single().Element(u + "Value")!.Value);
-        var agent = doc.Descendants(u + "RunSynchronousCommand").Single().Element(u + "Path")!.Value;
-        Assert.Contains("/boot/task/8f14e45f-ceea-467a-9a07-1a3c1f5e2b11/agent.ps1", agent);
+        var commands = doc.Descendants(u + "RunSynchronousCommand").Select(c => (c.Element(u + "Order")!.Value, c.Element(u + "Path")!.Value)).ToList();
+        Assert.Equal(["1", "2"], commands.Select(c => c.Item1));
+        // the administrator of the profile can sign in, and Windows 11 asks nobody for a name
+        Assert.Equal(BootService.AdministratorCommand, commands[0].Item2);
+        Assert.Contains("'S-1-5-*-500'}|Enable-LocalUser", commands[0].Item2);
+        Assert.True(commands[0].Item2.Length <= 259);
+        Assert.Equal("true", doc.Descendants(u + "SkipMachineOOBE").Single().Value);
+        Assert.Equal("true", doc.Descendants(u + "SkipUserOOBE").Single().Value);
+        Assert.Contains("/boot/task/8f14e45f-ceea-467a-9a07-1a3c1f5e2b11/agent.ps1", commands[1].Item2);
     }
 
     [Fact]
@@ -56,7 +63,7 @@ public sealed class BootTests
         var (task, profile) = Sample();
         profile.InstallAgent = false;
         XNamespace u = "urn:schemas-microsoft-com:unattend";
-        var command = XDocument.Parse(BootService.Unattend(task, profile, true, "http://hub:4910", Protection)).Descendants(u + "RunSynchronousCommand").Single().Element(u + "Path")!.Value;
+        var command = XDocument.Parse(BootService.Unattend(task, profile, true, "http://hub:4910", Protection)).Descendants(u + "RunSynchronousCommand").Last().Element(u + "Path")!.Value;
         Assert.Contains("http://hub:4910/boot/task/8f14e45f-ceea-467a-9a07-1a3c1f5e2b11/done", command);
         Assert.True(BootService.DoneCommand(task, "https://mathub.example-company.com:4910").Length <= 259);
         Assert.EndsWith("/boot/task/8f14e45f-ceea-467a-9a07-1a3c1f5e2b11/done", BootService.Fill("{done}", task, profile, "http://hub", Protection));

@@ -314,6 +314,11 @@ public static class BootService
                     <RunSynchronous>
                       <RunSynchronousCommand wcm:action="add">
                         <Order>1</Order>
+                        <Description>MatHub: the administrator</Description>
+                        <Path>{X(AdministratorCommand)}</Path>
+                      </RunSynchronousCommand>
+                      <RunSynchronousCommand wcm:action="add">
+                        <Order>2</Order>
                         <Description>{what}</Description>
                         <Path>{X(command)}</Path>
                       </RunSynchronousCommand>
@@ -364,6 +369,8 @@ public static class BootService
                 </component>
                 <component name="Microsoft-Windows-Shell-Setup" {Component}>
                   <OOBE>
+                    <SkipMachineOOBE>true</SkipMachineOOBE>
+                    <SkipUserOOBE>true</SkipUserOOBE>
                     <HideEULAPage>true</HideEULAPage>
                     <HideOEMRegistrationScreen>true</HideOEMRegistrationScreen>
                     <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
@@ -380,6 +387,12 @@ public static class BootService
 
             """;
     }
+
+    /// <summary>
+    /// Windows 10/11 keep the built-in administrator switched off, also with a password in the answer file: this switches it on (by its SID, the name depends on
+    /// the language). Without it, and without SkipMachineOOBE/SkipUserOOBE, Windows 11 asks at the end who is going to use the computer.
+    /// </summary>
+    public const string AdministratorCommand = "powershell.exe -NoProfile -Command \"Get-LocalUser|?{$_.SID -like 'S-1-5-*-500'}|Enable-LocalUser\"";
 
     /// <summary>The command of the specialize pass (at most 259 characters): fetches the agent script of the task, again and again for ten minutes.</summary>
     public static string AgentCommand(RolloutTask task, string serverUrl)
