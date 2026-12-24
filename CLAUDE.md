@@ -89,7 +89,7 @@ src/MatHub
                              ScriptFiles (ScriptFileStore /data/scripts/{id}/, ScriptFileService: uploads, the files of a job, AllowedAsync), SecretService (DataProtection; ResolveAsync for a run), ScriptTester (a test from the editor on the person's computer, User.TestClientId;
                              trial runs: CompileBlocks/CompileFlow(dryRun) say what an action would do – DryRunSafe runs as it is – code is only parsed),
                              ScriptEndpoints (/live/scripts/compile, /live/scripts/{id}/test, /live/runs/{id})
-  Services/Rollout/          RolloutService (images, profiles, tasks, devices), BootService (iPXE scripts, winpeshl.ini, mathub-setup.cmd, autounattend.xml; for wimboot a file's name stands behind its address, for a Linux initrd before it: `--name`), BootEndpoints (/boot/*;
+  Services/Rollout/          RolloutService (images, profiles, tasks, devices), BootService (iPXE scripts, winpeshl.ini, mathub-setup.cmd, autounattend.xml; for wimboot a file's name stands behind its address, for a Linux initrd before it: `--name`; every way to the disk ends with `exit 1`, else a UEFI firmware shows its menu), BootEndpoints (/boot/*;
                              `/boot/task/{token}/done` = `{done}` in an answer file: a computer without an agent says that it is ready, CompleteAsync),
                              TftpServer (+ TftpServerInfo), NetbootFiles (bundled loaders in /app/netboot, own ones and images in /data/netboot)
   Services/                  ActivityLog, SearchService (/live/search), InstanceService (numbers, settings, housekeeping), MenuService, JobUi, Ui, ListModels, Dates …

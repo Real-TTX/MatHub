@@ -29,22 +29,24 @@ public static class BootService
             #!ipxe
             # MatHub: asks MatHub what this computer boots.
             set mathub {{server}}
-            chain ${mathub}/boot/ipxe?mac=${netX/mac:hexhyp}&platform=${platform}&manufacturer=${manufacturer:uristring}&product=${product:uristring}&serial=${serial:uristring}&uuid=${uuid}&ip=${netX/ip} || goto failed
-            exit
-            :failed
-            echo MatHub cannot be reached at ${mathub}. Booting from the disk in 10 seconds.
+            chain ${mathub}/boot/ipxe?mac=${netX/mac:hexhyp}&platform=${platform}&manufacturer=${manufacturer:uristring}&product=${product:uristring}&serial=${serial:uristring}&uuid=${uuid}&ip=${netX/ip} && exit 1 ||
+            isset ${mathub-disk} && exit 1 ||
+            echo MatHub at ${mathub} gave nothing to boot. Booting from the disk in 10 seconds.
             sleep 10
-            exit
+            exit 1
 
             """;
     }
 
     /// <summary>Boots from the disk (no task for the computer).</summary>
+    /// <summary>On to the disk. The status is an error on purpose: after a success the firmware of a UEFI computer thinks it has started something and shows its menu instead of trying the disk.
+    /// <c>mathub-disk</c> tells the scripts that called this one that this is no failure.</summary>
     public static string LocalScript(string? message) => $"""
         #!ipxe
         echo MatHub: {Clean(message)}
+        set mathub-disk 1
         sleep 3
-        exit
+        exit 1
 
         """;
 

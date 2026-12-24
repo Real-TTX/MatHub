@@ -104,5 +104,16 @@ public sealed class BootTests
     }
 
     [Fact]
-    public void A_computer_without_a_task_boots_from_its_disk() => Assert.Contains("exit", BootService.LocalScript("no task"));
+    public void A_computer_without_a_task_boots_from_its_disk()
+    {
+        // an error for the firmware: after a success a UEFI computer stays in its menu, with Windows on the disk
+        foreach (var script in new[] { BootService.LocalScript("no task"), BootService.EntryScript(null, 4910) })
+        {
+            Assert.EndsWith("exit 1", script.TrimEnd());
+            Assert.DoesNotMatch(@"(?m)\bexit\s*$", script);
+        }
+
+        Assert.Contains("set mathub-disk 1", BootService.LocalScript("no task"));
+        Assert.Contains("isset ${mathub-disk} && exit 1 ||", BootService.EntryScript(null, 4910));
+    }
 }

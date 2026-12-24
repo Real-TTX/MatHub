@@ -1,17 +1,19 @@
 #!ipxe
 # Built into the boot loaders of MatHub (ipxe.efi, snponly.efi, undionly.kpxe): get an address, then load MatHub's first script from the TFTP server
 # that handed out this loader (it says where MatHub answers over HTTP). Without an answer the computer boots from its disk.
+# Always "exit 1": after a success the firmware of a UEFI computer shows its menu instead of trying the disk. mathub-disk = MatHub said so.
 dhcp || goto again
-chain tftp://${next-server}/mathub.ipxe || goto failed
-exit
+goto load
 
 :again
 sleep 3
 dhcp || goto failed
-chain tftp://${next-server}/mathub.ipxe || goto failed
-exit
+
+:load
+chain tftp://${next-server}/mathub.ipxe && exit 1 ||
+isset ${mathub-disk} && exit 1 ||
 
 :failed
 echo MatHub: no answer from the boot server. Booting from the disk in 10 seconds.
 sleep 10
-exit
+exit 1
