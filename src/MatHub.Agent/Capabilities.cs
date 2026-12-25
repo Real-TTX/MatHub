@@ -28,7 +28,8 @@ public static class Capabilities
         if ($null -ne $ts.fDenyTSConnections) { $c.remoteDesktopOn = ($ts.fDenyTSConnections -eq 0) }
         $port = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp').PortNumber
         if ($port) { $c.remoteDesktopPort = [int]$port }
-        if ($c.kind -ne 'pc' -and (Get-Command Get-WindowsFeature)) { $c.roles = @(Get-WindowsFeature | Where-Object { $_.Installed -and [string]$_.FeatureType -eq 'Role' } | ForEach-Object { $_.Name }) }
+        # the parts of the remote desktop services are "role services": which of them is here makes the difference
+        if ($c.kind -ne 'pc' -and (Get-Command Get-WindowsFeature)) { $c.roles = @(Get-WindowsFeature | Where-Object { $_.Installed -and ([string]$_.FeatureType -eq 'Role' -or $_.Name -in 'RDS-RD-Server', 'RDS-Connection-Broker', 'RDS-Licensing') } | ForEach-Object { $_.Name }) }
 
         # only from the places of the installers: SYSTEM starts no program it finds somewhere in the path
         $docker = @("$env:ProgramFiles\Docker\Docker\resources\bin\docker.exe", "$env:ProgramFiles\Docker\docker.exe", "$env:SystemRoot\System32\docker.exe") | Where-Object { (Test-Path -LiteralPath $_) } | Select-Object -First 1

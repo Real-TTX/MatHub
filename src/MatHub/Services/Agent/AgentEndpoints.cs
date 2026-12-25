@@ -60,6 +60,12 @@ public static class AgentEndpoints
                 client.InventoryRequested = true;
             }
 
+            if (client.Kind != DeviceKind.Pc && client.BootDate is { } last && boot > last.AddMinutes(2))
+            {
+                // a role is there only after the restart, and a domain controller is one only then: its protection does not wait for the next inventory
+                client.InventoryRequested = true;
+            }
+
             client.BootDate = boot;
             Devices.DeviceState.Apply(client, request);
             var settings = await SettingsStore.LoadAsync(db, ct);

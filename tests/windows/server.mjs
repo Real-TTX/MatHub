@@ -21,9 +21,10 @@ const answer = `<?xml version="1.0" encoding="utf-8"?>
 </unattend>`;
 
 export async function server({ id, page, base, ps, sql, admin, act, refused, area, has, words, shot, get, post, job, inventory }) {
+  let account = 'Administrator';
   /** PowerShell inside the machine, as its administrator (PowerShell Direct: needs no network). */
   const inside = (script, options) => ps(`$ErrorActionPreference='Stop'
-    $c=New-Object pscredential 'Administrator',(ConvertTo-SecureString '${PASSWORD}' -AsPlainText -Force)
+    $c=New-Object pscredential '${account}',(ConvertTo-SecureString '${PASSWORD}' -AsPlainText -Force)
     Invoke-Command -VMName SRV-TEST -Credential $c -ScriptBlock { $ProgressPreference='SilentlyContinue'; ${script} } | Out-String -Width 400`, options).trim();
   const up = (what, seconds, script = '"yes"') => until(what, seconds, () => inside(script, { ok: false }), 5000);
   const hostTool = async (what, values, seconds) => act(what, values, seconds);
@@ -143,13 +144,15 @@ export async function server({ id, page, base, ps, sql, admin, act, refused, are
     // the account of an image needs no password by its flags: such a one may not become the administrator of a domain
     const made = inside(`$null=net.exe user Administrator /passwordreq:yes; try { Install-ADDSForest -DomainName hub.test -DomainNetbiosName HUB -InstallDns -Force -SafeModeAdministratorPassword (ConvertTo-SecureString '${PASSWORD}' -AsPlainText -Force) -WarningAction SilentlyContinue *>&1 | Out-String } catch { "$_" }`, { ok: false });
     say(`  ${String(made).replace(/\s+/g, ' ').slice(0, 900)}`);
+    account = 'HUB\\Administrator';
     await sleep(20000);
     const name = await up('the domain', 1500, `(Get-ADDomain).DNSRoot`);
     inside(`Set-ADDefaultDomainPasswordPolicy hub.test -LockoutThreshold 3 -LockoutDuration 00:30:00 -LockoutObservationWindow 00:30:00
       $p=ConvertTo-SecureString 'Old-Pass-2026!' -AsPlainText -Force
       New-ADUser anna -DisplayName 'Anna Müller' -AccountPassword $p -Enabled $true; New-ADUser 'b.odd' -DisplayName 'Odd (x) *name' -AccountPassword $p -Enabled $true; New-ADGroup Sales -GroupScope Global`);
     await online(300);
-    await inventory('"Kind"=3', vm);
+    // nobody asked for it: after a restart a server tells by itself what it is now
+    await until('the domain controller', 420, () => sql(`select 1 from "Client" where "Id"=${vm} and "Kind"=3`), 3000);
     must(sql(`select "HoldsProtected" from "Client" where "Id"=${id}`) === 't', 'the host of a domain controller is not protected');
     return `${name}, kind ${sql(`select "Kind" from "Client" where "Id"=${vm}`)}`;
   });
@@ -202,6 +205,10 @@ export async function server({ id, page, base, ps, sql, admin, act, refused, are
     await act('hyperv/secure', v);
     await sleep(6000);
     await picture('sign-in-1');
+    if (account !== 'Administrator') {
+      await act('hyperv/type', { ...v, text: 'Administrator' });
+      await act('hyperv/key', { ...v, code: '9' });
+    }
     await act('hyperv/type', { ...v, text: PASSWORD });
     await picture('sign-in-2');
     await act('hyperv/key', { ...v, code: '13' });
