@@ -123,7 +123,7 @@ export async function server({ id, page, base, ps, sql, admin, act, refused, are
     const points = ps(`(Get-VMSnapshot -VMName SRV-TEST).Name -join ','`);
     must(points, 'no checkpoint on the host');
     ps('Get-VMSnapshot -VMName SRV-TEST | Remove-VMSnapshot');
-    await up('the restart', 1200, `if ((Get-CimInstance Win32_OperatingSystem).LastBootUpTime.Ticks -ne ${boot}) { (Get-WindowsFeature RDS-RD-Server).InstallState }`);
+    await up('the restart', 1200, `if ((Get-CimInstance Win32_OperatingSystem).LastBootUpTime.Ticks -gt ${+boot + 60e7}) { (Get-WindowsFeature RDS-RD-Server).InstallState }`);
     must(/Installed/.test(inside(`[string](Get-WindowsFeature RDS-RD-Server).InstallState`)), 'the role is not installed');
     await online(300);
     await inventory('"IsSessionHost"', vm);
@@ -233,6 +233,8 @@ export async function server({ id, page, base, ps, sql, admin, act, refused, are
 
   await check('Shut down from MatHub, start again on its host', async () => {
     await page.goto(`${base}/devices/power?action=shutdown&client=${vm}`);
+    // somebody was signed in a moment ago: MatHub proposes a quarter of an hour of notice
+    await page.locator('input[name=When][value=now]').check({ force: true });
     await admin.submit('main form button[type=submit]');
     await until('off', 420, () => state('SRV-TEST') === 'Off', 3000);
     await page.goto(`${base}/clients/${id}`);
