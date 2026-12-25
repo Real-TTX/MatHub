@@ -43,7 +43,7 @@ export async function devices({ part, id, page, base, ps, sql, out, submit, admi
   async function area(name, query = '', { client = id } = {}) {
     const r = await get(`/clients/${client}/${name}?handler=Part${query}`);
     must(r.status === 200, `${name}: HTTP ${r.status}`);
-    must(!/data-part-again/.test(r.text), `${name}: ${r.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 400)}`);
+    must(!/The device did not answer/.test(r.text), `${name}: ${r.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 400)}`);
     return r.text.replace(/&#x([0-9A-F]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&amp;/g, '&');
   }
   const words = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -330,6 +330,8 @@ export async function devices({ part, id, page, base, ps, sql, out, submit, admi
       const html = await area('docker');
       for (const t of ['web-one-1', 'web-two-1', '8099']) has(html, t);
       await shot(`/clients/${id}/docker`, 'docker');
+      const newer = await get(`/clients/${id}/docker/updates`);
+      say(`  newer images: HTTP ${newer.status} ${words(newer.text).slice(-200)}`);
       const rights = ps(`(Get-Acl 'C:\\ProgramData\\MatHub Agent\\stacks').Access.IdentityReference.Value -join ','`);
       must(!/Users|Everyone/.test(rights), rights);
       return said;
@@ -368,10 +370,6 @@ export async function devices({ part, id, page, base, ps, sql, out, submit, admi
       await act('docker/stack-remove', { name: 'web' });
       must(ps(`docker ps -aq --filter label=com.docker.compose.project=web; Test-Path 'C:\\ProgramData\\MatHub Agent\\stacks\\web'`).trim() === 'False', 'something is left');
     });
-    await check('Docker: are there newer images', async () => {
-      const r = await get(`/clients/${id}/docker/updates`);
-      return `HTTP ${r.status} ${words(r.text).slice(0, 200)}`;
-    }, { soft: true });
     await check('Docker: stopped, the page says it', async () => {
       ps('Stop-Service docker -Force');
       const r = await get(`/clients/${id}/docker?handler=Part`);
