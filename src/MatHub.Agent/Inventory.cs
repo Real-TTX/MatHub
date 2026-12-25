@@ -57,11 +57,12 @@ public static class Inventory
     public static async Task<InventoryReport> CollectAsync(CancellationToken ct)
     {
         var report = await FactsAsync(ct) ?? new InventoryReport { HostName = Environment.MachineName, OperatingSystem = Environment.OSVersion.VersionString };
-        var software = Software();
+        // beside each other: the list of roles alone takes a server that has just started a minute
+        var protection = Protection.AddAsync(report, ct);
+        var can = Capabilities.ReadAsync(ct);
         var upgrades = await Winget.UpgradesAsync(ct);
         var installed = await Winget.InstalledAsync(ct);
-        report = await Protection.AddAsync(report with { Software = software, WingetUpgrades = upgrades, WingetInstalled = installed, Platform = JobRunner.Platform }, ct);
-        return await Capabilities.AddAsync(report, ct);
+        return await protection with { Software = Software(), WingetUpgrades = upgrades, WingetInstalled = installed, Platform = JobRunner.Platform, Capabilities = await can };
     }
 
     /// <summary>The user signed in at the console now, else the last one.</summary>

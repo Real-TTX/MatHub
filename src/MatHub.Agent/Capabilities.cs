@@ -59,6 +59,6 @@ public static class Capabilities
         [pscustomobject]$c | ConvertTo-Json -Depth 3 -Compress
         """;
 
-    public static async Task<InventoryReport> AddAsync(InventoryReport report, CancellationToken ct)
-        => await PowerShell.JsonAsync<DeviceCapabilities>(Script.Replace("QUIET", Quiet, StringComparison.Ordinal), TimeSpan.FromMinutes(3), Json, ct) is { } c ? report with { Capabilities = c } : report;
+    public static Task<DeviceCapabilities?> ReadAsync(CancellationToken ct)
+        => PowerShell.JsonAsync<DeviceCapabilities>(Script.Replace("QUIET", Quiet, StringComparison.Ordinal), TimeSpan.FromMinutes(3), Json, ct);
 }

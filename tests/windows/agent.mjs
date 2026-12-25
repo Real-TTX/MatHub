@@ -58,7 +58,7 @@ const ready = await check('Install the agent with the line of the page', async (
   const key = await admin.enrollmentKey();
   const said = ps(`& ([scriptblock]::Create((irm '${base}/agent/install.ps1'))) -Key '${key}' *>&1 | Out-String`, { env: process.env }); // as it is: started from PowerShell 7
   must(/installed and running/.test(said), said);
-  id = await until('the client', 90, () => sql('select "Id" from "Client" where "LastInventoryDate" is not null limit 1'));
+  id = await until('the client', 240, () => sql('select "Id" from "Client" where "LastInventoryDate" is not null limit 1'));
   return `client ${id} with its inventory`;
 });
 
