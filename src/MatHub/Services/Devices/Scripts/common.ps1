@@ -19,6 +19,12 @@ function Tell([string]$file, [string[]]$arguments) {
     & $file @arguments 2>&1 | ForEach-Object { Write-Output ([string]$_) }
     if ($LASTEXITCODE -ne 0) { throw "$([IO.Path]::GetFileName($file)) ended with $LASTEXITCODE" }
 }
+# an address as a person types it, or none (Windows says it in a way nobody reads)
+function Address([string]$text, [switch]$six) {
+    $a = $null
+    if (-not [Net.IPAddress]::TryParse($text.Trim(), [ref]$a) -or ($six -and [string]$a.AddressFamily -ne 'InterNetworkV6') -or (-not $six -and $text.Trim() -notmatch '^\d+(\.\d+){3}$')) { throw 'mathub:address' }
+    [string]$a
+}
 function Need([string]$module) { if (-not (Get-Module -ListAvailable -Name $module)) { throw 'mathub:module' }; Import-Module $module -DisableNameChecking }
 function Docker {
     $all = @("$env:ProgramFiles\Docker\Docker\resources\bin\docker.exe", "$env:ProgramFiles\Docker\docker.exe", "$env:SystemRoot\System32\docker.exe")

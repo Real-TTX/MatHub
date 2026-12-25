@@ -29,13 +29,13 @@ public static class DeviceScripts
 
             [Console]::Out.WriteLine((ConvertTo-Json -InputObject @{ data = $data } -Depth 8 -Compress))
             } catch {
-            [Console]::Out.WriteLine((ConvertTo-Json -InputObject @{ error = [string]$_.Exception.Message } -Compress))
+            [Console]::Out.WriteLine((ConvertTo-Json -InputObject @{ error = [string]$_.Exception.GetBaseException().Message } -Compress))
             }
             """;
 
     /// <summary>Work that takes longer: the script of a job. What it writes is the output of the run; an error ends it with 1.</summary>
     public static string Job(string name, object? values = null)
-        => Head(values) + "try {\n" + Source(name) + "\n} catch {\nWrite-Output ('ERROR: ' + $_.Exception.Message)\nexit 1\n}\nexit 0\n";
+        => Head(values) + "try {\n" + Source(name) + "\n} catch {\nWrite-Output ('ERROR: ' + $_.Exception.GetBaseException().Message)\nexit 1\n}\nexit 0\n";
 
     private static string Head(object? values)
     {

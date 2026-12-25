@@ -113,19 +113,19 @@ export async function devices({ part, id, page, base, ps, sql, out, submit, admi
     if (added) {
       await check('Websites: create, stop, start, remove', async () => {
         ps(`New-Item -ItemType Directory -Force C:\\sites\\shop | Out-Null; Set-Content C:\\sites\\shop\\index.html 'hello from the shop'`);
-        await act('web/site-create', { name: 'Shop & Co', path: 'C:\\sites\\shop', port: '8181' });
+        await act('web/site-create', { name: 'Shop Café', path: 'C:\\sites\\shop', port: '8181' });
         const seen = ps(`(Invoke-WebRequest http://localhost:8181/ -UseBasicParsing).Content`);
         must(/hello from the shop/.test(seen), seen);
-        has(await area('web'), 'Shop & Co');
-        await act('web/site-stop', { name: 'Shop & Co' });
-        must(ps(`Import-Module WebAdministration; (Get-Website | ? name -eq 'Shop & Co').state`) === 'Stopped', 'it still runs');
-        await act('web/site-start', { name: 'Shop & Co' });
-        await act('web/pool-recycle', { name: 'Shop & Co' });
+        has(await area('web'), 'Shop Café');
+        await act('web/site-stop', { name: 'Shop Café' });
+        must(ps(`Import-Module WebAdministration; (Get-Website | ? name -eq 'Shop Café').state`) === 'Stopped', 'it still runs');
+        await act('web/site-start', { name: 'Shop Café' });
+        await act('web/pool-recycle', { name: 'Shop Café' });
         await shot(`/clients/${id}/web`, 'web');
-        const twice = await refused('web/site-create', { name: 'Shop & Co', path: 'C:\\sites\\shop', port: '8182' });
-        await act('web/site-remove', { name: 'Shop & Co' });
-        must(ps(`Import-Module WebAdministration; @(Get-Website | ? name -eq 'Shop & Co').Count; Test-Path C:\\sites\\shop\\index.html`).replace(/\s+/g, ' ') === '0 True', 'not removed, or the files are gone');
-        return `the same name again: "${twice}"`;
+        const twice = await refused('web/site-create', { name: 'Shop Café', path: 'C:\\sites\\shop', port: '8182' });
+        await act('web/site-remove', { name: 'Shop Café' });
+        must(ps(`Import-Module WebAdministration; @(Get-Website | ? name -eq 'Shop Café').Count; Test-Path C:\\sites\\shop\\index.html`).replace(/\s+/g, ' ') === '0 True', 'not removed, or the files are gone');
+        return `the same name again: "${twice}"; not allowed: "${await refused('web/site-create', { name: 'a & b', path: 'C:\\sites\\shop', port: '8183' })}"`;
       });
       await check('Websites: https with a certificate of the device', async () => {
         await act('certificates/create', { name: 'shop.example.test', days: '90' });
@@ -169,7 +169,8 @@ export async function devices({ part, id, page, base, ps, sql, out, submit, admi
         const html = await area('dhcp', '&scope=10.77.0.0');
         for (const t of ['Büro', '10.77.0.50', '10.77.0.60', 'printer']) has(html, t);
         await act('dhcp/scope-off', { name: 'Büro', id: '10.77.0.0' });
-        must(ps(`[string](Get-DhcpServerv4Scope -ScopeId 10.77.0.0).State`) === 'InActive', 'still active');
+        const scope = ps(`[string](Get-DhcpServerv4Scope -ScopeId 10.77.0.0).State`);
+        must(/^inactive$/i.test(scope), scope);
         await act('dhcp/scope-on', { name: 'Büro', id: '10.77.0.0' });
         const options = ps(`(Get-DhcpServerv4OptionValue -ScopeId 10.77.0.0 | ? OptionId -in 3,6 | sort OptionId | % { $_.Value -join '+' }) -join ','`);
         must(options === '10.77.0.1,10.77.0.2+10.77.0.3', options);
@@ -287,6 +288,7 @@ export async function devices({ part, id, page, base, ps, sql, out, submit, admi
     gate.close();
 
     await check('Terminal server: the state of a server with the role', async () => {
+      await page.goto(`${base}/clients/${id}`);
       const said = await features(['RDS-RD-Server']).catch(e => `not installed: ${e.message}`);
       await inventory('"IsSessionHost" or true');
       const on = ps(`(Get-WindowsFeature RDS-RD-Server).InstallState`);
@@ -300,7 +302,7 @@ export async function devices({ part, id, page, base, ps, sql, out, submit, admi
       await page.evaluate(() => [...document.querySelectorAll('input[name=When]')].find(i => i.value === 'notice').click());
       await submit('main form button[type=submit]');
       const seen = await until('the plan', 60, () => { const r = ps(`shutdown.exe /a 2>&1 | Out-Null; if ($LASTEXITCODE -eq 0) { 'planned' }`, { ok: false }); return r; }, 1000);
-      const event = ps(`Get-WinEvent -FilterHashtable @{LogName='System';Id=1074;StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue | select -First 1 | % { $_.Message -replace '\\s+',' ' }`, { ok: false });
+      const event = await until('the entry of Windows', 20, () => ps(`Get-WinEvent -FilterHashtable @{LogName='System';Id=1074;StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue | select -First 1 | % { $_.Message -replace '\\s+',' ' }`, { ok: false }));
       must(/SYSTEM/i.test(event), event);
       return `${seen}: ${event}`;
     });

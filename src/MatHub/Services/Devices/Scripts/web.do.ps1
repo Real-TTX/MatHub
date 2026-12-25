@@ -15,7 +15,7 @@ switch ($p.do) {
     'site-create' {
         $path = [string]$p.path
         if ($path -notmatch '^[A-Za-z]:\\') { throw 'mathub:path' }
-        if ($name -match '[\\/:*?"<>|\[\]]') { throw 'mathub:name' }
+        if ($name -match '[\\/?;:@&=+$,|"<>*\[\]'']') { throw 'mathub:name' }
         if (Get-ChildItem IIS:\Sites | Where-Object { $_.name -eq $name }) { throw 'mathub:exists' }
         if (-not (Test-Path -LiteralPath $path)) { $null = New-Item -ItemType Directory -Force -Path $path }
         if (-not (Test-Path "IIS:\AppPools\$name")) { $null = New-WebAppPool -Name $name }

@@ -4,8 +4,8 @@ switch ($p.do) {
     'add' {
         $ttl = [TimeSpan]::FromSeconds($(if ($p.ttl) { [int]$p.ttl } else { 3600 }))
         switch ([string]$p.type) {
-            'A' { Add-DnsServerResourceRecordA -ZoneName $z -Name $n -IPv4Address $v -TimeToLive $ttl }
-            'AAAA' { Add-DnsServerResourceRecordAAAA -ZoneName $z -Name $n -IPv6Address $v -TimeToLive $ttl }
+            'A' { Add-DnsServerResourceRecordA -ZoneName $z -Name $n -IPv4Address (Address $v) -TimeToLive $ttl }
+            'AAAA' { Add-DnsServerResourceRecordAAAA -ZoneName $z -Name $n -IPv6Address (Address $v -six) -TimeToLive $ttl }
             'CNAME' { Add-DnsServerResourceRecordCName -ZoneName $z -Name $n -HostNameAlias $v -TimeToLive $ttl }
             'PTR' { Add-DnsServerResourceRecordPtr -ZoneName $z -Name $n -PtrDomainName $v -TimeToLive $ttl }
             'TXT' { Add-DnsServerResourceRecord -ZoneName $z -Name $n -Txt -DescriptiveText $v -TimeToLive $ttl }
