@@ -68,12 +68,12 @@ export async function server({ id, page, base, ps, sql, admin, act, refused, are
       $image=Get-WindowsImage -ImagePath "$($iso):\\sources\\install.wim" | ? ImageName -like '*Standard*Desktop*' | select -First 1
       $disk=New-VHD ${FOLDER}\\srv.vhdx -Dynamic -SizeBytes 50GB | Mount-VHD -Passthru | Get-Disk
       Initialize-Disk $disk.Number -PartitionStyle GPT
-      $efi=New-Partition -DiskNumber $disk.Number -Size 260MB -GptType '{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}' -AssignDriveLetter; $null=Format-Volume -Partition $efi -FileSystem FAT32 -Confirm:$false
+      $efi=New-Partition -DiskNumber $disk.Number -Size 260MB -GptType '{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}' -DriveLetter S; $null=Format-Volume -Partition $efi -FileSystem FAT32 -Confirm:$false
       $null=New-Partition -DiskNumber $disk.Number -Size 16MB -GptType '{e3c9e316-0b5c-4db8-817d-f92df00215ae}'
-      $win=New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter; $null=Format-Volume -Partition $win -FileSystem NTFS -Confirm:$false
-      $null=Expand-WindowsImage -ImagePath "$($iso):\\sources\\install.wim" -Index $image.ImageIndex -ApplyPath "$($win.DriveLetter):\\"
-      $null=New-Item -ItemType Directory -Force "$($win.DriveLetter):\\Windows\\Panther"; Copy-Item ${FOLDER}\\unattend.xml "$($win.DriveLetter):\\Windows\\Panther\\unattend.xml"
-      $null=& "$($win.DriveLetter):\\Windows\\System32\\bcdboot.exe" "$($win.DriveLetter):\\Windows" /s "$($efi.DriveLetter):" /f UEFI; if ($LASTEXITCODE) { throw 'bcdboot' }
+      $win=New-Partition -DiskNumber $disk.Number -UseMaximumSize -DriveLetter W; $null=Format-Volume -Partition $win -FileSystem NTFS -Confirm:$false
+      $null=Expand-WindowsImage -ImagePath "$($iso):\\sources\\install.wim" -Index $image.ImageIndex -ApplyPath "W:\\"
+      $null=New-Item -ItemType Directory -Force "W:\\Windows\\Panther"; Copy-Item ${FOLDER}\\unattend.xml "W:\\Windows\\Panther\\unattend.xml"
+      $said=& bcdboot.exe W:\\Windows /s S: /f UEFI /v 2>&1 | Out-String; if ($LASTEXITCODE) { throw "bcdboot $LASTEXITCODE $($said.Substring([Math]::Max(0,$said.Length-600))) $(Get-Volume S,W | Out-String)" }
       Set-Partition -DiskNumber $disk.Number -PartitionNumber $efi.PartitionNumber -GptType '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'
       Dismount-VHD ${FOLDER}\\srv.vhdx; $null=Dismount-DiskImage ${FOLDER}\\server.iso; Remove-Item ${FOLDER}\\server.iso
       $null=New-VMSwitch -Name hub -SwitchType Internal; Start-Sleep 3; $null=New-NetIPAddress -InterfaceAlias 'vEthernet (hub)' -IPAddress 10.66.0.1 -PrefixLength 24
