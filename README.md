@@ -51,8 +51,10 @@ English and German, light and dark, a phone layout, and an installable app (PWA)
 
 | | |
 |---|---|
+| ![A server: load, who is signed in, what is on it, remote desktop and power](docs/images/device.png) | ![Docker on a server: stacks, containers, images](docs/images/device-docker.png) |
+| ![Hyper-V over all hosts: machines, checkpoints, networks](docs/images/device-hyperv.png) | ![Roles and features of a server](docs/images/device-roles.png) |
 | ![Compliance: the rules and how many clients break them](docs/images/compliance.png) | ![Windows updates: what is missing where, with the decision](docs/images/patches.png) |
-| ![The clients with a preview, views and columns](docs/images/clients.png) | ![The live tab: the processes of a client](docs/images/live.png) |
+| ![The devices, PCs and servers in one list, with a preview, views and columns](docs/images/clients.png) | ![The live tab: the processes of a client](docs/images/live.png) |
 | ![A report over all clients](docs/images/report.png) | ![Licences: bought against used](docs/images/licenses.png) |
 | ![The block editor with its live PowerShell](docs/images/script-blocks.png) | ![The flow editor: a branch, an error path, two ends](docs/images/script-flow.png) |
 | ![The versions of a package: one in test for the pilot group, one approved, installers for x64 and ARM64](docs/images/versions.png) | ![Updates: what waits for an approval, what is newer in the catalog, who is behind](docs/images/updates.png) |
@@ -64,7 +66,7 @@ English and German, light and dark, a phone layout, and an installable app (PWA)
 | ![A flow with a wizard, a domain join and a restart (template)](docs/images/flow-wizard.png) | ![A sequence: domain, restart, programs, printers, updates](docs/images/sequence.png) |
 | ![The offers of the kiosk in MatHub](docs/images/kiosk.png) | ![An offer of the kiosk with its preview](docs/images/kiosk-offer.png) |
 
-<p align="center"><img src="docs/images/phone-client.png" width="300" alt="The software of a client on a phone in dark mode" /></p>
+<p align="center"><img src="docs/images/phone-device.png" width="300" alt="A server on a phone" /> <img src="docs/images/phone-client.png" width="300" alt="The software of a client on a phone in dark mode" /></p>
 
 ## Start
 
