@@ -132,6 +132,7 @@ public sealed class MatHubPlatform(InstanceService instance, AgentFiles agent, I
         string[] all = [RoleService.Technician];
         string[] operate = [RoleService.Technician, RoleService.Operator];
         string[] view = [RoleService.Technician, RoleService.Operator, RoleService.Viewer];
+        string[] given = ["admin"]; // on purpose, person by person
         o.Permission(Permission.ClientsView, T("Clients ansehen", "View clients"), null, view);
         o.Permission(Permission.ClientsManage, T("Clients verwalten", "Manage clients"), null, all);
         o.Permission(Permission.ClientsEnroll, T("Clients aufnehmen", "Enroll clients"), T("Schlüssel für die Aufnahme, Freigaben.", "Enrollment keys, approvals."), all);
@@ -148,6 +149,14 @@ public sealed class MatHubPlatform(InstanceService instance, AgentFiles agent, I
         o.Permission(Permission.RolloutView, T("Rollout ansehen", "View rollout"), null, view);
         o.Permission(Permission.RolloutManage, T("Rollout verwalten", "Manage rollout"), null, all);
         o.Permission(Permission.ClientsRemote, T("Live auf Clients zugreifen", "Live access to clients"), T("Prozesse, Dienste, Ereignisse und Befehle als SYSTEM.", "Processes, services, events and commands as SYSTEM."), all);
+        o.Permission(Permission.DevicesPower, T("Ein- und ausschalten", "On and off"), T("Neu starten, herunterfahren, Energie sparen, aufwecken.", "Restart, shut down, sleep, wake up."), all);
+        o.Permission(Permission.DevicesConnect, T("Remotedesktop und Mithelfen", "Remote desktop and help"), T("Den Bildschirm eines Geräts sehen. Eine Person dort stimmt vorher zu.", "See the screen of a device. A person there agrees first."), all);
+        o.Permission(Permission.DevicesSessions, T("Sitzungen", "Sessions"), T("Sehen, wer angemeldet ist, Nachrichten senden, trennen, abmelden.", "See who is signed in, send messages, disconnect, sign out."), all);
+        o.Permission(Permission.DevicesRoles, T("Rollen und Dienste", "Roles and services"), T("Rollen, Features, Websites, Freigaben, DNS, DHCP, Zertifikate, Remotedesktop ein und aus.", "Roles, features, websites, shares, DNS, DHCP, certificates, remote desktop on and off."), all);
+        o.Permission(Permission.DevicesDocker, T("Docker", "Docker"), T("Container, Stacks und Images. Wer es hat, kann auf dem Gerät alles tun.", "Containers, stacks and images. Who has it can do everything on the device."), all);
+        o.Permission(Permission.DevicesHyperV, T("Hyper-V", "Hyper-V"), T("Virtuelle Maschinen, Prüfpunkte, ihre Bildschirme.", "Virtual machines, checkpoints, their screens."), all);
+        o.Permission(Permission.DevicesDirectory, T("Active Directory", "Active Directory"), T("Konten entsperren, Kennwörter setzen, Gruppen ändern.", "Unlock accounts, set passwords, change groups."), given);
+        o.Permission(Permission.DevicesProtected, T("Geschützte Geräte", "Protected devices"), T("Geschützte Geräte und Domänencontroller ändern.", "Change protected devices and domain controllers."), given);
         o.Permission(Permission.PatchesView, T("Windows-Updates ansehen", "View Windows updates"), null, view);
         o.Permission(Permission.PatchesManage, T("Windows-Updates verwalten", "Manage Windows updates"), T("Freigaben, Ringe, Wartungsfenster.", "Approvals, rings, maintenance windows."), all);
         o.Permission(Permission.ComplianceView, T("Compliance ansehen", "View compliance"), null, view);

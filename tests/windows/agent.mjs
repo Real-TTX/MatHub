@@ -1,6 +1,6 @@
 // The agent on a real Windows that is thrown away afterwards: the job "windows-agent" of build.yml (gh workflow run build.yml --ref <branch> -f windows=true).
 // It ends processes, changes services, installs updates and restarts: NEVER run it on a computer somebody uses. It refuses to start outside of GitHub Actions.
-//   node agent.mjs live|updates|ring|devices|docker      (MATHUB_URL, PG* and the folders come from the workflow)
+//   node agent.mjs live|updates|ring|devices|docker|server      (MATHUB_URL, PG* and the folders come from the workflow)
 import { chromium } from 'playwright-core';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -70,7 +70,7 @@ if (ready) {
     return JSON.stringify(s);
   });
   await check('This Windows', () => ps(`$o=Get-CimInstance Win32_OperatingSystem; "$($o.Caption) $($o.BuildNumber); session $((Get-Process -Id $PID).SessionId); explorer in: $((Get-Process explorer -ErrorAction SilentlyContinue | % SessionId) -join ','); wuauserv $((Get-Service wuauserv).Status)/$((Get-Service wuauserv).StartType)"`), { soft: true });
-  await (part === 'live' ? liveActions() : ['devices', 'docker'].includes(part) ? devices({ part, id, page, base, ps, sql, out, submit }) : updates());
+  await (part === 'live' ? liveActions() : ['devices', 'docker', 'server'].includes(part) ? devices({ part, id, page, base, ps, sql, out, submit, admin }) : updates());
 }
 
 // ---- live ---------------------------------------------------------------------------------------------------------------------------------------------

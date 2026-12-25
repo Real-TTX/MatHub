@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { check, must, say, sleep, until } from './common.mjs';
+import { server } from './server.mjs';
 
 /** The six digits an app shows for a secret (RFC 6238). */
 export function digits(secret, at = Date.now()) {
@@ -15,7 +16,7 @@ export function digits(secret, at = Date.now()) {
   return String((hash.readUInt32BE(hash[19] & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
 }
 
-export async function devices({ part, id, page, base, ps, sql, out, submit }) {
+export async function devices({ part, id, page, base, ps, sql, out, submit, admin }) {
   const post = (url, values, json = false) => page.evaluate(async ([url, values, json]) => {
     const token = document.querySelector('input[name=__RequestVerificationToken], meta[name=csrf-token]');
     const headers = { RequestVerificationToken: token?.value ?? token?.content ?? '' };
@@ -35,21 +36,21 @@ export async function devices({ part, id, page, base, ps, sql, out, submit }) {
     return said.slice(-200);
   }
 
-  const act = async (what, values = {}, seconds) => job(await post(`/live/devices/${id}/do/${what}`, values), seconds);
-  const refused = async (what, values) => { const a = await post(`/live/devices/${id}/do/${what}`, values); must(!a.ok && a.error && !/mathub:/.test(a.error), JSON.stringify(a)); return a.error; };
+  const act = async (what, values = {}, seconds, { client = id } = {}) => job(await post(`/live/devices/${client}/do/${what}`, values), seconds);
+  const refused = async (what, values, { client = id } = {}) => { const a = await post(`/live/devices/${client}/do/${what}`, values); must(!a.ok && a.error && !/mathub:/.test(a.error), JSON.stringify(a)); return a.error; };
 
   /** The piece of a page with the answer of the device, as text; an error on it is an error here. */
-  async function area(name, query = '') {
-    const r = await get(`/clients/${id}/${name}?handler=Part${query}`);
+  async function area(name, query = '', { client = id } = {}) {
+    const r = await get(`/clients/${client}/${name}?handler=Part${query}`);
     must(r.status === 200, `${name}: HTTP ${r.status}`);
     must(!/data-part-again/.test(r.text), `${name}: ${r.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 400)}`);
     return r.text.replace(/&#x([0-9A-F]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&amp;/g, '&');
   }
   const words = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   const has = (html, text) => must(html.includes(text), `"${text}" is not on the page: ${words(html).slice(0, 500)}`);
-  const inventory = async what => {
-    sql(`update "Client" set "InventoryRequested"=true where "Id"=${id}`);
-    await until('the inventory', 180, () => sql(`select 1 from "Client" where "Id"=${id} and not "InventoryRequested" and ${what}`), 3000);
+  const inventory = async (what, client = id) => {
+    sql(`update "Client" set "InventoryRequested"=true where "Id"=${client}`);
+    await until('the inventory', 300, () => sql(`select 1 from "Client" where "Id"=${client} and not "InventoryRequested" and ${what}`), 3000);
   };
   const shot = async (url, name) => {
     await page.goto(base + url);
@@ -86,7 +87,7 @@ export async function devices({ part, id, page, base, ps, sql, out, submit }) {
     await page.goto(`${base}/clients/${id}`);
   });
 
-  await (part === 'docker' ? docker() : roles());
+  await (part === 'docker' ? docker() : part === 'server' ? server({ id, page, base, ps, sql, admin, act, refused, area, has, words, shot, get, post, job, inventory }) : roles());
 
   async function features(add, remove = []) {
     return job(await post(`/live/devices/${id}/features/apply`, { add, remove, when: 'now', point: false, restart: false, others: [] }, true), 1800);
@@ -105,7 +106,7 @@ export async function devices({ part, id, page, base, ps, sql, out, submit }) {
       const said = await features(['Web-Server', 'DNS', 'DHCP']);
       const on = ps(`(Get-WindowsFeature Web-Server,DNS,DHCP | ? Installed | % Name) -join ','`);
       must(on.split(',').length === 3, on);
-      await inventory('position(\'DHCP\' in "Capabilities") > 0');
+      await inventory('"Capabilities"::text like \'%DHCP%\'');
       return said;
     });
 
@@ -232,13 +233,14 @@ export async function devices({ part, id, page, base, ps, sql, out, submit }) {
 
     // a MatGate that only writes down what MatHub hands over
     const tickets = [];
+    ps(`Add-Type -TypeDefinition 'public class P { public static void Main() { System.Threading.Thread.Sleep(120000); } }' -OutputAssembly C:\\sites-quick.exe -OutputType ConsoleApplication`);
     const gate = http.createServer((req, res) => {
       if (req.url === '/api/handoff' && req.headers.authorization === 'Bearer mgh_test') {
         let body = '';
         req.on('data', d => { body += d; }).on('end', () => { tickets.push(JSON.parse(body)); res.end(JSON.stringify({ url: '/handoff/abc' })); });
       } else if (req.url.startsWith('/desk/quick/')) {
         res.setHeader('Content-Disposition', 'attachment; filename="QuickDesk_test.exe"');
-        res.end(fs.readFileSync('C:\\Windows\\System32\\charmap.exe'));
+        res.end(fs.readFileSync('C:\\sites-quick.exe'));
       } else { res.statusCode = req.url.startsWith('/handoff') ? 200 : 401; res.end('{}'); }
     });
     await new Promise(done => gate.listen(4990, done));

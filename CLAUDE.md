@@ -11,7 +11,9 @@ and wizards for the person at the computer, **secrets** for passwords), chains t
 **kiosk** of the agent (people start them themselves), installs computers over the
 **network** (TFTP + iPXE built in, Windows PE through wimboot with an answer file MatHub writes, Linux, own iPXE scripts), keeps **Windows updates** (rings, approvals,
 maintenance windows) and **compliance** (rules, findings, repair, alerts), counts **licences**, writes **reports**, looks at a computer **live** and has **roles** with permissions for
-all clients or for groups. Part of the Mat family on **MatPlatform 2.6** (MatDesign `docs/PLATFORM.md`): consumes `identity.oidc` (MatIdentity) and `mail.smtp`
+all clients or for groups. A client is a **device with abilities** – PC, server or domain controller, the same pages for all: shut down and wake, remote desktop and help
+(shown by **MatGate**), who is signed in, roles and features, Docker, Hyper-V, terminal servers, IIS, shares, Active Directory, DNS, DHCP, certificates. What the agent reports
+decides which tabs and buttons are there; never a "server area". Part of the Mat family on **MatPlatform 2.6** (MatDesign `docs/PLATFORM.md`): consumes `identity.oidc` (MatIdentity) and `mail.smtp`
 (MatSMTP), both optional; contributes the launcher MatHub and two admin widgets; declares the roles `admin`, `technician`, `operator`, `viewer` and its
 permissions, so MatIdentity can give them.
 
@@ -32,6 +34,9 @@ The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLO
   `EnterpriseTests` compliance, windows, rings, the second factor (RFC 6238), reports, licences, and that each is closed without its permission.
 - **The agent on a real Windows** (`tests/windows/agent.mjs`, job `windows-agent` of build.yml, by hand: `gh workflow run build.yml --ref <branch> -f windows=true`): server and agent on
   throwaway machines of GitHub – `live` (processes, services, messages, crash, self-update, uninstall), `updates` (one update, the question before a restart) and `ring` (a ring installs by itself).
+  `devices` (tests/windows/devices.mjs: second factor, roles, IIS, DNS, DHCP, shares, certificates, sessions, the tunnel of a remote desktop, help), `server` (tests/windows/server.mjs: a Windows Server in the Hyper-V
+  of the runner with an agent of its own: Hyper-V and its screen, a role with a checkpoint and a restart, terminal server, domain controller, Active Directory, shut down and start) and `docker` (images, stacks, containers, installing the
+  engine) do the same for everything of `Services/Devices` on a Windows Server 2025; one part alone: `-f part=devices`. Run them after every change to `Services/Devices/Scripts`.
   Run it after every change to `src/MatHub.Agent`. A restart is taken back there (`shutdown /a`). The script refuses to run anywhere else.
 - **Real restarts** (`tests/windows/restart.mjs`, job `windows-vm`, `-f vm=true`, up to three hours): a Windows 11 (evaluation version of Microsoft, loaded per run, never kept) in QEMU on a runner
   of GitHub, a normal user signed in: a job that restarts, a sequence across a restart, a ring with the big update of the month and its question, a power cut. `vm/cd` is the CD with the answers;
@@ -40,6 +45,8 @@ The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLO
   container), empty computers in QEMU boot from it: `windows` (UEFI, Windows PE, the setup from the share, the agent enrolls) and `linux` (BIOS, Debian with a preseed; a computer without a task goes to
   its disk). Run it after every change to `Services/Rollout`, `netboot/` or the loaders in the Dockerfile. `common.mjs` = the checks and what a person does in MatHub, `machine.mjs` = a computer in QEMU.
   Both need the disk and the memory of a runner: never on the developer's computer or a server of ours.
+- **Devices without devices**: `node tests/ui/fleet.mjs <address> <enrollment key>` enrolls nine invented devices (PCs, servers, a domain controller) that answer like real agents, for looking at every page
+  of `Pages/Devices` and the tabs; `FLEET_RDP=host:port` lets their remote desktop end there (the tunnel with a real MatGate).
 - **Run / test the app: always rebuild the container** (`./scripts/redeploy.ps1`, `-Clean` for empty volumes). CSS, JS and cshtml are baked into the image.
 - **Test account (always):** `admin@example.com` / `Start12345` – the first account of a fresh stack (it becomes the administrator).
 - **The agent's windows** can be tested as a normal user too: `mathub-agent run` and `mathub-agent tray --auto --snapshot <folder>` with the same
@@ -67,6 +74,10 @@ src/MatHub
   Services/Access/           Permission (the keys: clients-view …), Actor (who acts: permissions + reach), AccessRules (Clients/Groups the actor reaches), RoleService (+ seed)
   Services/Clients/          ClientService, GroupService (rules: one or more conditions, all or any; members of dynamic groups are computed into ClientGroupMember), EnrollmentService (keys, enroll, hashes)
   Services/Clients/          also ClientColumns (the columns of the list), ClientPreview (the pane beside it, the address of the remote access), SavedViews
+  Services/Devices/          DeviceService (THE way to a device: OpenAsync = permission, reach, protection, second factor; ReadAsync = a question, DoAsync = a change), DeviceAreas (what each tab asks), DeviceActions (the list
+                             of every change: its script, fields, permission, live or job), DeviceForms (the forms of those changes), DeviceModels (the answers), DeviceScripts + Scripts/*.ps1 (built into
+                             the server: a new question needs no new agent), DeviceState (capabilities, sessions, load: what the agents say), DeviceSessions, DeviceHints, PowerService (shut down, restart,
+                             sleep, wake through a neighbour), FeatureService (roles: preview, then a job), ConnectService (hands over to MatGate), TunnelRelay (/api/tunnel ↔ /api/agent/v1/tunnel), DeviceEndpoints (/live/devices/*)
   Services/Security/         PatchService (what agents report → Patch/ClientPatch, decisions, rings: the first that matches; PlanAsync makes the jobs), MaintenanceWindows (hold back the origins planner,
                              patch and compliance only; never the work of a person, never a computer enrolled today), ComplianceService (Check = one rule against ComplianceFacts: true, false, null =
                              unknown and never a finding; EvaluateAsync, RepairAsync: at most once a day), ManagementService (the round of the planner over all of it, alerts, DailyFigure)
@@ -96,15 +107,16 @@ src/MatHub
   MatPlatform/               copy of the shared package (MatDesign, 2.6). Never edit here.
   Platform/                  MatHubPlatform (definition, state, settings, actions, health), MatHubIdentityUsers
   Controls/                  ONE code base per control: <mh-field>, <mh-buttons>, <mh-table>, <mh-tabs>/<mh-tab>, <mh-stats>/<mh-stat> (a row of numbers)
-  Pages/                     Index (landing; _Dashboard = the overview), Clients/ (list with preview, views and columns; tabs General, Security, Patches, Inventory, Software, Jobs, Live, Activity), Groups/, Enrollment/, Packages/ (Index, New = the assistant, Edit = General, Versions, Assignments), Store/ (Index, Item),
+  Pages/                     Index (landing; _Dashboard = the overview), Clients/ (list with preview, views and columns; tabs General, Security, Patches, Inventory, Software, Jobs, Live, Activity; Area = the tab of an ability, its piece comes with ?handler=Part from Areas/_*.cshtml; Act = the form of a change;
+                             Connect, Help, Screen, Sessions), Devices/ (Sessions, Docker and Hyper-V over all devices, Power, Message), Groups/, Enrollment/, Packages/ (Index, New = the assistant, Edit = General, Versions, Assignments), Store/ (Index, Item),
                              Updates/, Patches/ (updates, rings, windows), Compliance/, Licenses/, Reports/ (Index, View, Edit), Account/TwoFactor, Scripts/ (Edit = General + templates, Code = the editor of its kind, Files), Secrets/, Sequences/ (+ _Step), Kiosk/, Jobs/ (Index, New = now or later, Detail, Run), Groups/_Condition (a row of a rule), Rollout/ (Index = tasks, TaskEdit, Devices,
                              Profiles/ProfileEdit, Images/ImageEdit, Setup), Admin/ (Users, Roles, Connections, Activity, System), Account/, Search, About
   wwwroot/js/                editors.js (code editor with toolbar/search/snippets, block editor, flow editor with zoom; the searchable palette, the field editor of dialogs),
-                             scripttest.js (the test card of the editor), sequence.js (the steps of a sequence), kiosk.js (the preview of an offer), conditions.js (the rows of a group rule and of a report), client-live.js (the live tab), live.js (refreshes running jobs), util.js, offline.js, pwa.js, zone.js, autosubmit.js
+                             scripttest.js (the test card of the editor), sequence.js (the steps of a sequence), kiosk.js (the preview of an offer), conditions.js (the rows of a group rule and of a report), client-live.js (the live tab), device.js (tabs of a device, actions, load, features, screen of a VM), live.js (refreshes running jobs), util.js, offline.js, pwa.js, zone.js, autosubmit.js
   wwwroot/css/               app.css (accent, shell), hub.css (the views of MatHub, prefix mh-)
 src/MatHub.Agent             Program (commands), Setup (install/enroll/uninstall, sc.exe, the entry in Installed apps, setup.log; Refresh at each start of the service), AgentWorker (the loop),
                              AgentClient (HTTP), JobRunner (scripts, winget, MSI, EXE), Inventory (CIM through Windows PowerShell + registry + winget), Protection (antivirus, firewall, BitLocker, TPM, administrators), WindowsUpdate (scan, install, the policy, the
-                             restart that asks), LiveWorker (the open /wait: processes, services, events, console, message; beside the jobs), Winget (locate as SYSTEM, read its tables),
+                             restart that asks), Capabilities (what the device can do), LoadMeter, Desktops (sessions: list, sign out, message, start a program in one), Power, Remote (its side of the tunnel, QuickDesk), LiveWorker (the open /wait: processes, services, events, console, message; beside the jobs), Winget (locate as SYSTEM, read its tables),
                              Updater (self-update, apply-update), AgentConfig (DPAPI, ACL), AgentInfo (names of AGENT-01, version and channel, folders, pipe names),
                              AgentStatus (conditions, the four tray states, the snapshot, AgentStatusBoard), StatusPipe (the status channel `mathub-agent-status`), InstalledApp (the values of the entry),
                              UiBroker (the named pipe of the service: kiosk, dialogs; AgentSignal wakes the loop; UiPipe = the client, `ask`; PipeTrust: the pipe must belong to SYSTEM or the administrators)
@@ -142,6 +154,13 @@ kiosk offers beyond its reach (`KioskService.OfferedBeyondAsync`), no rollout of
 calls makes the client wait for an approval; a rollout takes over the client of its MAC. Forwarded headers only from `MAT_TRUSTED_PROXIES` (default: loopback
 and private networks). A culture set inside an async method is gone when it returns: return it and set it in the caller. The files of a rollout task are served only while it runs,
 behind its random token; its share password is in `mathub-setup.cmd` (say so: a read-only account).
+
+**Devices**: nothing a person typed becomes code: the values travel as base64 of JSON and are `$p` in the script (never put them into the text of a script; a text for a `-Filter` or a native
+program is checked first, `common.ps1`). An error for the person is `throw 'mathub:<key>'`, translated by the server (`Device.Reason.<key>`). A new change = an entry in `DeviceActions`, its case in
+`<area>.do.ps1`, its form in `DeviceForms`, the texts, a check in `devices.mjs`. What takes long or restarts is a job, the rest runs live and is in the activity log. Roles, remote desktop, the directory and everything on a
+**protected** device (domain controllers always) need the **second factor** of the person. Passwords (reset, PFX) go live only, never into a job or the log. The route value is called `section`: `area` belongs to Razor
+Pages. MatGate gets a ticket without a password (`POST /api/handoff`, key `mgh_…` in the settings, encrypted); its relay address is good for one device and a working day, and only while the person may still connect; QuickDesk is only taken from the address of
+MatGate in the settings.
 
 **Software**: a package is the software, its versions carry installers per platform; only an approved version is distributed (a version in test to the
 pilot group of the package, and by a job of a person to the computers they choose: Jobs/New offers it as `package@version`, `JobVersionChoice`); new versions

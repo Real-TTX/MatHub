@@ -43,7 +43,8 @@ public sealed class PlatformTests
         var definition = MatPlatformBuilder.Build(MatHubPlatform.Describe, "en");
         Assert.Equal(Permission.All.Order(), definition.Permissions!.Select(p => p.Key).Order());
         Assert.Equal(["admin", RoleService.Technician, RoleService.Operator, RoleService.Viewer], definition.Roles!.Select(r => r.Key));
-        Assert.All(definition.Permissions!, p => Assert.Contains(RoleService.Technician, p.Roles!));
+        // the protected devices and the people of the domain are given on purpose, no role but the administrator brings them
+        Assert.All(definition.Permissions!, p => Assert.Equal(p.Key is not (Permission.DevicesProtected or Permission.DevicesDirectory), p.Roles!.Contains(RoleService.Technician)));
     }
 
     [Fact]
