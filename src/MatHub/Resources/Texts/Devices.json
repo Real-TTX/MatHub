@@ -132,6 +132,7 @@
   "Device.Reason.name": { "en": "This name is not allowed.", "de": "Dieser Name ist nicht erlaubt." },
   "Device.Reason.exists": { "en": "This name is there already.", "de": "Diesen Namen gibt es schon." },
   "Device.Reason.mx": { "en": "Write it like this: 10 mail.example.com", "de": "Schreib es so: 10 mail.example.com" },
+  "Device.Reason.weak": { "en": "The domain did not take this password. Try a longer one with capitals, digits and signs.", "de": "Die Domäne nimmt dieses Passwort nicht an. Versuche ein längeres mit Großbuchstaben, Ziffern und Zeichen." },
   "Device.Reason.changed": { "en": "Somebody changed it in the meantime. Open it again.", "de": "Jemand hat es inzwischen geändert. Öffne es neu." },
   "Device.Reason.stack-foreign": { "en": "This stack does not come from MatHub. Update it where it was made.", "de": "Dieser Stack stammt nicht aus MatHub. Aktualisiere ihn dort, wo er angelegt wurde." },
   "Device.Reason.address": { "en": "This is not an address.", "de": "Das ist keine Adresse." },

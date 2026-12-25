@@ -182,6 +182,7 @@ export async function server({ id, page, base, ps, sql, admin, act, refused, are
       await act('directory/unlock', { name: 'anna' }, 60, there);
       must(inside('[string](Get-ADUser anna -Properties LockedOut).LockedOut') === 'False', 'still locked');
       const weak = await refused('directory/password', { name: 'anna', password: 'x' }, there);
+      must(/did not take this password/.test(weak), weak);
       await act('directory/password', { name: 'anna', password: 'New-Pass-2026!' }, 60, there);
       must(inside('[string](Get-ADUser anna -Properties pwdLastSet).pwdLastSet') === '0', 'the person need not change it');
       inside('Set-ADUser anna -ChangePasswordAtLogon $false');
