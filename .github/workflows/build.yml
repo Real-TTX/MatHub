@@ -15,6 +15,10 @@ on:
         description: 'Only test the agent on a Windows 11 that really restarts (a virtual machine with the evaluation version of Microsoft, hours) – builds no image'
         type: boolean
         default: false
+      part:
+        description: 'With windows: only this part (live, updates, ring, devices, docker); empty = all'
+        type: string
+        default: ''
       pxe:
         description: 'Only test the network boot (PXE): empty virtual computers install Windows 11 and Debian over MatHub – pushes no image'
         type: choice
@@ -38,10 +42,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        part: ${{ fromJSON(inputs.part != '' && format('["{0}"]', inputs.part) || '["live","updates","ring","devices","docker"]') }}
         include:
           - { part: live, os: windows-latest }
           - { part: updates, os: windows-latest }
           - { part: ring, os: windows-latest }
+          - { part: devices, os: windows-2025 }
+          - { part: docker, os: windows-2025 }
     env:
       MATHUB_URL: http://localhost:4917
       MATHUB_OUT: ${{ github.workspace }}\windows-out
