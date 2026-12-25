@@ -38,7 +38,8 @@ const answers = {
     images: [['nginx:1.29-alpine', '52 MB', true], ['postgres:17', '438 MB', true], ['grafana/grafana:12.1.0', '612 MB', true], ['prom/prometheus:v3.5.0', '314 MB', true], ['node:22', '1.1 GB', false], ['python:3.12', '1 GB', false]].map(([name, size, used], i) => ({ id: `sha256:${i}ab`, name, size, created: '2 weeks ago', used })) }),
   'docker.updates': () => ({ images: ['postgres:17', 'axllent/mailpit:latest'] }),
   'docker.logs': () => ({ text: Array.from({ length: 60 }, (_, i) => `2026-12-24T18:${String(i).padStart(2, '0')}:11Z 10.10.8.${i + 20} - "GET /api/status HTTP/1.1" 200 ${340 + i}`).join('\n') }),
-  'docker.stack': p => ({ name: p.name, compose: 'services:\n  web:\n    image: nginx:1.29-alpine\n    restart: unless-stopped\n    ports:\n      - "8080:80"\n  db:\n    image: postgres:17\n    environment:\n      POSTGRES_DB: website\n    volumes:\n      - data:/var/lib/postgresql/data\nvolumes:\n  data:\n' }),
+  'docker.before': p => p.version || !['website', 'monitoring'].includes(p.name) ? { ok: true } : { wrong: 'mathub:exists' },
+  'docker.stack': p => ({ name: p.name, version: 'a1', compose: 'services:\n  web:\n    image: nginx:1.29-alpine\n    restart: unless-stopped\n    ports:\n      - "8080:80"\n  db:\n    image: postgres:17\n    environment:\n      POSTGRES_DB: website\n    volumes:\n      - data:/var/lib/postgresql/data\nvolumes:\n  data:\n' }),
   'hyperv.read': () => ({ processors: 32, memory: 256 * GB, memoryFree: 118 * GB, drive: 'D:', diskTotal: 3800 * GB, diskFree: 1650 * GB,
     machines: [['SRV-DC01', 'Running', 4, 2, 8, 80, 1], ['SRV-RDS01', 'Running', 38, 8, 64, 240, 2], ['SRV-WEB01', 'Running', 17, 4, 16, 160, 0], ['SRV-FILE01', 'Running', 6, 4, 16, 1200, 0], ['TEST-WIN11', 'Off', 0, 4, 0, 64, 1]].map(([name, state, cpu, processors, memory, disk, checkpoints], i) => ({ id: id(i + 1), name, state, cpu, processors, memory: memory * GB, disk: disk * GB, generation: 2, system: null, checkpoints, uptime: 86400 * (i + 1) })),
     checkpoints: [{ id: id(21), name: 'Vor dem Update', machine: 'SRV-RDS01', machineId: id(2), created: ago(2900) }, { id: id(22), name: 'MatHub 2026-12-20 18:00', machine: 'TEST-WIN11', machineId: id(5), created: ago(7000) }],
@@ -95,7 +96,8 @@ async function live(d, { kind, argument }, headers) {
     const found = names.find(n => script.includes(n.text));
     const p = JSON.parse(Buffer.from(script.match(/FromBase64String\('([^']+)'\)/)[1], 'base64').toString());
     await new Promise(r => setTimeout(r, 250));
-    return ok(found && answers[found.name] ? { data: answers[found.name](p, d) } : { data: null });
+    const data = found && answers[found.name] ? answers[found.name](p, d) : null;
+    return ok(data?.wrong ? { error: data.wrong } : { data });
   }
   if (kind === 'sessions') return ok(d.sessions);
   if (kind === 'session-programs') return ok([{ name: 'Microsoft Excel', process: 'EXCEL', memory: 420 * MB, count: 1 }, { name: 'Microsoft Edge', process: 'msedge', memory: 1300 * MB, count: 14 }]);

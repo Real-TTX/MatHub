@@ -88,6 +88,12 @@ public sealed class IndexModel(AccountService accounts, CurrentUser me, AppDbCon
             return NotFound();
         }
 
+        if (!outcome.Ok)
+        {
+            FlashError(outcome.Error!);
+            return LocalRedirect("/");
+        }
+
         Flash(Text.T("Clients.Approved", outcome.Value!.Name));
         return LocalRedirect("/");
     }

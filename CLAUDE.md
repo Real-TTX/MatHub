@@ -156,9 +156,12 @@ and private networks). A culture set inside an async method is gone when it retu
 behind its random token; its share password is in `mathub-setup.cmd` (say so: a read-only account).
 
 **Devices**: nothing a person typed becomes code: the values travel as base64 of JSON and are `$p` in the script (never put them into the text of a script; a text for a `-Filter` or a native
-program is checked first, `common.ps1`). An error for the person is `throw 'mathub:<key>'`, translated by the server (`Device.Reason.<key>`). A new change = an entry in `DeviceActions`, its case in
+program is checked first, `common.ps1`). An error for the person is `throw 'mathub:<key>'`, translated by the server (`Device.Reason.<key>`; a job brings the words along). A new change = an entry in `DeviceActions`, its case in
 `<area>.do.ps1`, its form in `DeviceForms`, the texts, a check in `devices.mjs`. What takes long or restarts is a job, the rest runs live and is in the activity log. Roles, remote desktop, the directory and everything on a
-**protected** device (domain controllers always) need the **second factor** of the person. Passwords (reset, PFX) go live only, never into a job or the log. The route value is called `section`: `area` belongs to Razor
+**protected** device need the **second factor** of the person. What is protected says one rule, `AccessRules.Open`/`Guarded` (set apart by a person, a domain controller, the Hyper-V host a protected machine
+runs on: `DeviceState.MarkHostsAsync`, a server whose agent has not said yet what it is); whatever makes something happen on a device – a job, a test of a script, a rollout, a change of its groups – goes through `AccessRules.Workable` and
+`NeedsFactorAsync` (or `DeviceService.OpenAsync`), never through `AccessRules.Clients` alone (that is for looking). What was arranged earlier (assignments, repairs, the kiosk) runs as `Actor.Arranged` and leaves protected devices alone: whoever changes the
+script or the package later need not be allowed there; only the rings of Windows updates reach them. SYSTEM starts programs only from the places of their installers and compose only with a file MatHub keeps (a label of a container is no source). Passwords (reset, PFX) go live only, never into a job or the log. The route value is called `section`: `area` belongs to Razor
 Pages. MatGate gets a ticket without a password (`POST /api/handoff`, key `mgh_…` in the settings, encrypted); its relay address is good for one device and a working day, and only while the person may still connect; QuickDesk is only taken from the address of
 MatGate in the settings.
 

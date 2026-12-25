@@ -73,6 +73,12 @@ public sealed class OverviewModel(AppDbContext db) : ClientPageModel(db)
             return NotFound();
         }
 
+        if (!outcome.Ok)
+        {
+            FlashError(outcome.Error!);
+            return LocalRedirect($"/clients/{Id}");
+        }
+
         Flash(Text.T(message, outcome.Value!.Name));
         return LocalRedirect($"/clients/{Id}");
     }

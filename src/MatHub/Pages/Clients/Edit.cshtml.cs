@@ -75,6 +75,12 @@ public sealed class EditModel(AppDbContext db) : ClientPageModel(db)
             return NotFound();
         }
 
+        if (!outcome.Ok)
+        {
+            FlashError(outcome.Error!);
+            return LocalRedirect($"/clients/{Id}/edit");
+        }
+
         Flash(Text.T("Common.SavedNamed", outcome.Value!.Name));
         return LocalRedirect($"/clients/{Id}");
     }
@@ -85,6 +91,12 @@ public sealed class EditModel(AppDbContext db) : ClientPageModel(db)
         if (outcome.NotAllowed)
         {
             return NotFound();
+        }
+
+        if (!outcome.Ok)
+        {
+            FlashError(outcome.Error!);
+            return LocalRedirect($"/clients/{Id}/edit");
         }
 
         Flash(Text.T("Common.DeletedNamed", outcome.Value!));
