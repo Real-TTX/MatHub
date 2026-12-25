@@ -2,9 +2,12 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 # a moment as JSON reads it, null when there is none
 function Iso($d) { if ($d -is [datetime] -and $d.Year -gt 1970) { $d.ToUniversalTime().ToString('o') } else { $null } }
+# Windows PowerShell hands a quotation mark, and a backslash at the end, to a program as if they were its own: written so that they arrive
+function Native([string[]]$arguments) { @($arguments | ForEach-Object { $a = [regex]::Replace($_, '(\\*)"', '$1$1\"'); if ($a -match '\s') { $a = [regex]::Replace($a, '(\\+)$', '$1$1') }; $a }) }
 # a program: its output as lines; an exit code that is not 0 is an error with what it said
 function Run([string]$file, [string[]]$arguments) {
     $ErrorActionPreference = 'Continue'
+    $arguments = Native $arguments
     $out = & $file @arguments 2>&1 | ForEach-Object { [string]$_ }
     if ($LASTEXITCODE -ne 0) { throw ((@($out) | Select-Object -Last 6) -join "`n") }
     @($out)
@@ -12,6 +15,7 @@ function Run([string]$file, [string[]]$arguments) {
 # the same for a job: every line goes to the output of the run
 function Tell([string]$file, [string[]]$arguments) {
     $ErrorActionPreference = 'Continue'
+    $arguments = Native $arguments
     & $file @arguments 2>&1 | ForEach-Object { Write-Output ([string]$_) }
     if ($LASTEXITCODE -ne 0) { throw "$([IO.Path]::GetFileName($file)) ended with $LASTEXITCODE" }
 }
