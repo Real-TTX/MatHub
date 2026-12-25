@@ -1,0 +1,50 @@
+@page "/clients/{id:long}/do/{area}/{verb}"
+@model MatHub.Pages.Clients.ActModel
+@{
+    var title = L[Model.TextKey].Value + (Model.About is { } about ? $": {about}" : string.Empty);
+    ViewData["Title"] = title;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, "/clients"), (Model.Client.Name, $"/clients/{Model.Id}"), (L[DeviceAreas.Find(Model.AreaKey)!.Title].Value, Model.BackUrl), (L[Model.TextKey].Value, null) };
+    ViewData["Width"] = Model.Form.Fields.Any(f => f.Kind == "textarea") ? null : "narrow";
+    var hint = TextCatalog.Entries.ContainsKey(Model.TextKey + ".Hint") ? L[Model.TextKey + ".Hint"].Value : null;
+    var file = Model.Form.Fields.Any(f => f.Kind == "file");
+}
+<form method="post" class="mat-form" novalidate data-modal-content enctype="@(file ? "multipart/form-data" : null)">
+    <partial name="_FormSummary" model="ViewData.ModelState" />
+    @foreach (var k in Model.Form.Fixed ?? [])
+    {
+        <input type="hidden" name="@k" value="@Model.Values.GetValueOrDefault(k)" />
+    }
+    <div class="mat-card">
+        <div class="mat-card__body mat-form">
+            @if (hint is not null)
+            {
+                <p class="mh-muted">@hint</p>
+            }
+            @foreach (var f in Model.Form.Fields)
+            {
+                var label = L["Device.Field." + f.Name].Value;
+                var value = Model.Values.GetValueOrDefault(f.Name) ?? f.Value;
+                var need = Model.Action.Required.Contains(f.Name);
+                var help = TextCatalog.Entries.ContainsKey($"{Model.TextKey}.{f.Name}") ? L[$"{Model.TextKey}.{f.Name}"].Value : null;
+                if (f.Name == "name" && Model.Editing)
+                {
+                    <input type="hidden" name="name" value="@value" />
+                    <mh-field name="shown" label="@label" value="@value" disabled />
+                }
+                else if (f.Kind == "file")
+                {
+                    <div class="mat-field"><label class="mat-label" for="file">@label <span class="mat-req" aria-hidden="true">*</span></label><input class="mat-input" type="file" id="file" name="file" accept=".pfx,.p12" required /><span class="mat-hint">@help</span></div>
+                }
+                else
+                {
+                    var options = Model.Options.TryGetValue(f.Name, out var loaded) ? loaded : DeviceForms.Fixed(f);
+                    <mh-field name="@f.Name" kind="@f.Kind" label="@label" value="@value" required="@need" optional="@(!need)" placeholder="@f.Placeholder" hint="@help" min="@f.Min" max="@f.Max" maxlength="@(f.Kind is "text" or "textarea" or "password" ? f.Length : null)" rows="18" mono="@(f.Kind == "textarea")" options="options" picker="@(f.Kind == "select" && options.Count > 8 ? "search" : null)" autocomplete="@(f.Kind == "password" ? "new-password" : "off")" />
+                }
+            }
+        </div>
+    </div>
+    <mh-buttons save="@L[TextCatalog.Entries.ContainsKey(Model.TextKey + ".Ok") ? Model.TextKey + ".Ok" : "Common.Save"]" save-icon="check" back="@Model.BackUrl" />
+</form>
+@section Scripts {
+    <script type="module" src="~/js/device.js" asp-append-version="true"></script>
+}

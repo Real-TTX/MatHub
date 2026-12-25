@@ -37,17 +37,30 @@
     {
         @* a job for several clients: the checks of the rows go to "Run" (MatUi data-selectable, the bulk bar shows while something is ticked) *@
         <form method="get" action="/jobs/new" class="mat-stack" data-selectable>
-            @if (Model.CanRun)
+            @if (Model.CanSelect)
             {
                 <div class="mat-bulk" data-bulk-bar hidden role="status">
                     <span class="mat-bulk__count">@Html.Raw(L["Clients.Selected", "<strong data-bulk-count>0</strong>"].Value)</span>
-                    <button type="submit" class="mat-btn mat-btn--primary mat-btn--sm">@Ui.Icon("play")<span>@L["Clients.RunOnSelected"]</span></button>
+                    @if (Model.CanRun)
+                    {
+                        <button type="submit" class="mat-btn mat-btn--primary mat-btn--sm">@Ui.Icon("play")<span>@L["Clients.RunOnSelected"]</span></button>
+                    }
+                    @if (Model.CanMessage)
+                    {
+                        <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" formaction="/devices/message" data-modal>@Ui.Icon("message-square")<span>@L["Sessions.Message"]</span></button>
+                    }
+                    @if (Model.CanPower)
+                    {
+                        <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" formaction="/devices/power" name="action" value="restart" data-modal>@Ui.Icon("refresh")<span>@L["Power.Restart"]</span></button>
+                        <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" formaction="/devices/power" name="action" value="shutdown" data-modal>@Ui.Icon("power")<span>@L["Power.Shutdown"]</span></button>
+                        <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" formaction="/devices/power" name="action" value="wake" data-modal>@Ui.Icon("sun")<span>@L["Power.Wake"]</span></button>
+                    }
                 </div>
             }
             <mh-table caption="@L["Clients.Title"]">
                 <thead>
                     <tr>
-                        @if (Model.CanRun)
+                        @if (Model.CanSelect)
                         {
                             <th scope="col" class="mh-select"><input type="checkbox" data-select-all aria-label="@L["Clients.SelectAll"]" /></th>
                         }
@@ -64,17 +77,30 @@
                     {
                         var selected = Model.Preview?.Detail.Client.Id == c.Id;
                         <tr data-split-key="@c.Id" data-split-url="/clients/@c.Id/preview" class="@(selected ? "is-selected" : null)" aria-current="@(selected ? "true" : null)">
-                            @if (Model.CanRun)
+                            @if (Model.CanSelect)
                             {
                                 <td data-label="@L["Common.Select"]" class="mh-select"><input type="checkbox" name="client" value="@c.Id" data-select-row aria-label="@L["Common.SelectNamed", c.Name]" disabled="@(c.Status != ClientStatus.Active)" /></td>
                             }
-                            <td data-label="@L["Common.Name"]" class="mat-table__primary"><a href="/clients/@c.Id"><span class="mh-name mh-nowrap">@Ui.Icon("monitor")@c.Name</span></a></td>
-                            <td data-label="@L["Common.Status"]" class="mh-nowrap"><partial name="_ClientState" model="(c.Status, c.Online)" />@if (c.RebootPending) { <span class="mat-pill mat-pill--warn mh-pill-icon" title="@L["Clients.RebootPending"]">@Ui.Icon("power")<span class="mat-sr-only">@L["Clients.RebootPending"]</span></span> }</td>
+                            <td data-label="@L["Common.Name"]" class="mat-table__primary"><a href="/clients/@c.Id"><span class="mh-name mh-nowrap">@Ui.Icon(c.Kind == DeviceKind.Pc ? "monitor" : "server")@c.Name</span></a>@if (!Model.Columns.Contains("os") && c.OperatingSystem is not null) { <span class="mh-subline">@Ui.Os(c.OperatingSystem)</span> }</td>
+                            <td data-label="@L["Common.Status"]" class="mh-nowrap"><partial name="_ClientState" model="(c.Status, c.Online)" />@if (c.RebootPending && !Model.Columns.Contains("hint")) { <span class="mat-pill mat-pill--warn mh-pill-icon" title="@L["Clients.RebootPending"]">@Ui.Icon("power")<span class="mat-sr-only">@L["Clients.RebootPending"]</span></span> }</td>
                             @foreach (var col in Model.Columns)
                             {
                                 <td data-label="@L["Clients.Column." + col]" class="@Model.CellClass(col)">
                                     @switch (col)
                                     {
+                                        case "who":
+                                            if (c.People.Length > 0) { <span>@c.People</span> } else { <span class="mh-muted">@(c.Roles.Length > 0 ? c.Roles : "–")</span> }
+                                            break;
+                                        case "cpu": <partial name="_LoadCell" model="@((c.Online ? c.Cpu : null, L["Load.cpu"].Value))" /> break;
+                                        case "memory": <partial name="_LoadCell" model="@((c.Online ? c.Memory : null, L["Load.memory"].Value))" /> break;
+                                        case "hint":
+                                            if (c.Status == ClientStatus.Active && c.Hint != "off")
+                                            {
+                                                var tone = DeviceHints.Tone(c.Hint);
+                                                if (DeviceHints.Link(c.Hint, c.Id) is { } to) { <a class="mh-pill-link" href="@to"><span class="mat-pill mat-pill--@tone">@L["Device.Hint." + c.Hint]</span></a> } else { <span class="mat-pill mat-pill--@tone">@L["Device.Hint." + c.Hint]</span> }
+                                            }
+                                            else { <span class="mh-muted">–</span> }
+                                            break;
                                         case "os": <span class="mh-nowrap">@Ui.Os(c.OperatingSystem)</span> break;
                                         case "build": <span class="mat-mono">@c.OsBuild</span> break;
                                         case "user": @c.LastUser break;
@@ -135,6 +161,10 @@
     }
 </aside>
 </div>
+
+@section Scripts {
+    <script type="module" src="~/js/device.js" asp-append-version="true"></script>
+}
 
 <dialog class="mat-dialog mat-dialog--sm" id="view-new" aria-labelledby="view-new-title">
     <form class="mat-dialog__form" method="post" asp-page-handler="SaveView" data-validate novalidate>

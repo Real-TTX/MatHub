@@ -55,7 +55,7 @@ else
                         <dt>@L["Inventory.Installed"]</dt><dd>@(hw?.OsInstallDate is { } id ? Dates.Stamp(id, Model.Zone) : "–")</dd>
                         <dt>@L["Clients.Domain"]</dt><dd>@(c.Domain ?? L["Inventory.Workgroup"].Value)</dd>
                         <dt>@L["Clients.Col.User"]</dt><dd>@(c.LastUser ?? "–")</dd>
-                        <dt>@L["Inventory.Booted"]</dt><dd>@if (c.BootDate is { } boot) { @Dates.Stamp(boot, Model.Zone) <span class="mh-muted">@L["Inventory.Uptime", Model.Uptime(boot)]</span> } else { <span>–</span> }</dd>
+                        <dt>@L["Inventory.Booted"]</dt><dd>@if (c.BootDate is { } boot) { @Dates.Stamp(boot, Model.Zone) <span class="mh-muted">@L["Inventory.Uptime", Model.UptimeOf(boot)]</span> } else { <span>–</span> }</dd>
                     </dl>
                 </div>
             </div>

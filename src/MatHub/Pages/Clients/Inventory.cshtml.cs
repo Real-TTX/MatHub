@@ -17,7 +17,7 @@ public sealed class InventoryModel(AppDbContext db) : ClientPageModel(db)
     public HardwareFacts? Hardware { get; private set; }
 
     /// <summary>"3 d 4 h", "5 h 12 min" since a moment.</summary>
-    public string Uptime(DateTime bootUtc)
+    public string UptimeOf(DateTime bootUtc)
     {
         var span = DateTime.UtcNow - DateTime.SpecifyKind(bootUtc, DateTimeKind.Utc);
         if (span < TimeSpan.Zero)

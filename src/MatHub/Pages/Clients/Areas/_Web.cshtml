@@ -1,0 +1,48 @@
+@model MatHub.Pages.Clients.AreaView
+@{
+    var w = Model.Get<WebState>();
+    var id = Model.Id;
+    string Tone(string s) => s == "Started" ? "ok" : "plain";
+    string State(string s) => L[s == "Started" ? "Live.Started.State" : "Live.Stopped.State"].Value;
+}
+<div class="mh-part-bar"><span class="mh-part-bar__space"></span><a class="mat-btn mat-btn--primary mat-btn--sm" href="/clients/@id/do/web/site-create">@Ui.Icon("plus")<span>@L["Web.New"]</span></a></div>
+<mh-table caption="@L["Web.Sites"]">
+    <thead><tr><th scope="col">@L["Web.Site"]</th><th scope="col">@L["Web.Bindings"]</th><th scope="col" class="mat-hide-sm">@L["Device.Field.path"]</th><th scope="col">@L["Common.Status"]</th><th scope="col"><span class="mat-sr-only">@L["Device.Actions"]</span></th></tr></thead>
+    <tbody>
+        @foreach (var s in w.Sites ?? [])
+        {
+            <tr>
+                <td data-label="@L["Web.Site"]" class="mat-table__primary">@s.Name</td>
+                <td data-label="@L["Web.Bindings"]" class="mat-mono">@foreach (var b in s.Bindings ?? []) { <div>@b.Show</div> }</td>
+                <td data-label="@L["Device.Field.path"]" class="mat-mono mh-wrap mat-hide-sm">@s.Path</td>
+                <td data-label="@L["Common.Status"]"><span class="mat-pill mat-pill--@Tone(s.State)">@State(s.State)</span></td>
+                <td class="mh-acts-cell"><span class="mh-acts">
+                    @if (s.State == "Started") { <mh-act client="@id" act="web/site-stop" val-name="@s.Name" icon="pause" label="@L["Docker.Stop"]" ask="@L["Web.Stop.Ask", s.Name]" /> }
+                    else { <mh-act client="@id" act="web/site-start" val-name="@s.Name" icon="play" label="@L["Docker.Start"]" /> }
+                    <mh-act client="@id" act="web/site-remove" val-name="@s.Name" icon="trash" label="@L["Common.Delete"]" ask="@L["Web.Remove.Ask", s.Name]" danger />
+                </span></td>
+            </tr>
+        }
+    </tbody>
+</mh-table>
+<h3 class="mh-subhead mh-mt">@L["Web.Pools"]</h3>
+<mh-table caption="@L["Web.Pools"]">
+    <thead><tr><th scope="col">@L["Common.Name"]</th><th scope="col">@L["Common.Status"]</th><th scope="col"><span class="mat-sr-only">@L["Device.Actions"]</span></th></tr></thead>
+    <tbody>
+        @foreach (var p in w.Pools ?? [])
+        {
+            <tr>
+                <td data-label="@L["Common.Name"]" class="mat-table__primary">@p.Name</td>
+                <td data-label="@L["Common.Status"]"><span class="mat-pill mat-pill--@Tone(p.State)">@State(p.State)</span></td>
+                <td class="mh-acts-cell"><span class="mh-acts">
+                    @if (p.State == "Started")
+                    {
+                        <mh-act client="@id" act="web/pool-recycle" val-name="@p.Name" icon="refresh" label="@L["Web.Recycle"]" />
+                        <mh-act client="@id" act="web/pool-stop" val-name="@p.Name" icon="pause" label="@L["Docker.Stop"]" ask="@L["Web.Pool.Stop.Ask", p.Name]" />
+                    }
+                    else { <mh-act client="@id" act="web/pool-start" val-name="@p.Name" icon="play" label="@L["Docker.Start"]" /> }
+                </span></td>
+            </tr>
+        }
+    </tbody>
+</mh-table>

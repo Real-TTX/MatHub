@@ -1,0 +1,31 @@
+@model MatHub.Pages.Clients.AreaView
+@{
+    var items = Model.Get<CertificateState>().Items ?? [];
+    var id = Model.Id;
+}
+<div class="mh-part-bar"><span class="mh-part-bar__space"></span>
+    <a class="mat-btn mat-btn--primary mat-btn--sm" href="/clients/@id/do/certificates/import">@Ui.Icon("upload")<span>@L["Certificates.Import"]</span></a>
+    <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/clients/@id/do/certificates/create" data-modal>@Ui.Icon("plus")<span>@L["Certificates.New"]</span></a>
+</div>
+@if (items.Count == 0)
+{
+    <partial name="_Empty" model="@(new EmptyStateModel("key", L["Certificates.Empty"].Value, L["Certificates.Empty.Text"].Value, true))" />
+}
+else
+{
+    <mh-table caption="@L["Device.Area.certificates"]">
+        <thead><tr><th scope="col">@L["Common.Name"]</th><th scope="col" class="mat-hide-sm">@L["Certificates.Issuer"]</th><th scope="col">@L["Certificates.Until"]</th><th scope="col"><span class="mat-sr-only">@L["Device.Actions"]</span></th></tr></thead>
+        <tbody>
+            @foreach (var c in items)
+            {
+                var days = c.DaysLeft ?? 0;
+                <tr>
+                    <td data-label="@L["Common.Name"]" class="mat-table__primary">@(string.IsNullOrEmpty(c.Name) ? c.Subject : c.Name)@if (c.Names is { Count: > 0 }) { <span class="mh-subline">@string.Join(", ", c.Names)</span> }</td>
+                    <td data-label="@L["Certificates.Issuer"]" class="mat-hide-sm">@(c.Own ? L["Certificates.Own"].Value : c.Issuer)</td>
+                    <td data-label="@L["Certificates.Until"]"><span class="mat-pill mat-pill--@(days < 0 ? "error" : days < 30 ? "warn" : "ok")">@(days < 0 ? L["Certificates.Expired"].Value : L["Certificates.Days", days].Value)</span></td>
+                    <td class="mh-acts-cell"><span class="mh-acts"><mh-act client="@id" act="certificates/remove" val-name="@(string.IsNullOrEmpty(c.Name) ? c.Subject : c.Name)" val-id="@c.Id" icon="trash" label="@L["Common.Delete"]" ask="@L["Certificates.Remove.Ask", string.IsNullOrEmpty(c.Name) ? c.Subject : c.Name]" danger /></span></td>
+                </tr>
+            }
+        </tbody>
+    </mh-table>
+}

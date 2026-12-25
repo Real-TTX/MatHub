@@ -1,0 +1,106 @@
+@model MatHub.Pages.Clients.AreaView
+@{
+    var h = Model.Get<HyperVState>();
+    var id = Model.Id;
+    var machines = h.Machines ?? [];
+    var checkpoints = h.Checkpoints ?? [];
+    var switches = h.Switches ?? [];
+    var usedMemory = Math.Max(0, h.Memory - h.MemoryFree);
+    var usedDisk = Math.Max(0, h.DiskTotal - h.DiskFree);
+    int Share(long used, long total) => total > 0 ? (int)Math.Round(used * 100.0 / total) : 0;
+}
+<div class="mh-part-bar">
+    <span class="mh-muted">@L["HyperV.Head", h.Processors]</span>
+    <span class="mh-part-bar__space"></span>
+    <a class="mat-btn mat-btn--primary mat-btn--sm" href="/clients/@id/do/hyperv/create">@Ui.Icon("plus")<span>@L["HyperV.New"]</span></a>
+    <button type="button" class="mat-btn mat-btn--ghost mat-btn--sm mat-btn--icon" data-part-again aria-label="@L["Live.Reload"]" data-tip="@L["Live.Reload"]">@Ui.Icon("refresh")</button>
+</div>
+<div class="mh-cards3">
+    <div class="mat-card"><div class="mat-card__body mh-fill"><span class="mh-fill__label">@L["Device.Memory"]</span><strong class="mh-fill__value">@Ui.Bytes(usedMemory) / @Ui.Bytes(h.Memory)</strong><partial name="_Meter" model="@((Share(usedMemory, h.Memory), L["Device.Memory"].Value))" /></div></div>
+    <div class="mat-card"><div class="mat-card__body mh-fill"><span class="mh-fill__label">@L["HyperV.Storage"] @h.Drive</span><strong class="mh-fill__value">@Ui.Bytes(usedDisk) / @Ui.Bytes(h.DiskTotal)</strong><partial name="_Meter" model="@((Share(usedDisk, h.DiskTotal), L["HyperV.Storage"].Value))" /></div></div>
+    <div class="mat-card"><div class="mat-card__body mh-fill"><span class="mh-fill__label">@L["HyperV.Cores"]</span><strong class="mh-fill__value">@machines.Where(m => m.Running).Sum(m => m.Processors) / @h.Processors</strong><partial name="_Meter" model="@((Math.Min(100, Share(machines.Where(m => m.Running).Sum(m => m.Processors), h.Processors)), L["HyperV.Cores"].Value))" /></div></div>
+</div>
+@if (machines.Count == 0)
+{
+    <partial name="_Empty" model="@(new EmptyStateModel("server", L["HyperV.Empty"].Value, L["HyperV.Empty.Text"].Value, true, $"/clients/{id}/do/hyperv/create", L["HyperV.New"].Value))" />
+}
+else
+{
+    <mh-table caption="@L["HyperV.Machines"]">
+        <thead><tr><th scope="col">@L["HyperV.Machine"]</th><th scope="col">@L["Common.Status"]</th><th scope="col" class="mat-num mat-hide-sm">CPU</th><th scope="col" class="mat-num">RAM</th><th scope="col" class="mat-num mat-hide-sm">@L["HyperV.Disk"]</th><th scope="col" class="mat-num mat-hide-md">@L["HyperV.Checkpoints"]</th><th scope="col"><span class="mat-sr-only">@L["Device.Actions"]</span></th></tr></thead>
+        <tbody>
+            @foreach (var m in machines)
+            {
+                <tr>
+                    <td data-label="@L["HyperV.Machine"]" class="mat-table__primary"><span class="mh-name">@Ui.Icon("server")@m.Name</span>@if (!string.IsNullOrEmpty(m.System)) { <span class="mh-subline">@Ui.Os(m.System)</span> }</td>
+                    <td data-label="@L["Common.Status"]"><span class="mat-pill mat-pill--@(m.Running ? "ok" : m.State is "Saved" or "Off" ? "plain" : "warn")">@L["HyperV.State." + (m.State is "Running" or "Off" or "Saved" or "Paused" ? m.State : "Other")]</span></td>
+                    <td data-label="CPU" class="mat-num mat-hide-sm">@(m.Running ? $"{m.Cpu} %" : "–") <span class="mh-muted">@m.Processors</span></td>
+                    <td data-label="RAM" class="mat-num">@Ui.Bytes(m.Memory)</td>
+                    <td data-label="@L["HyperV.Disk"]" class="mat-num mat-hide-sm">@Ui.Bytes(m.Disk)</td>
+                    <td data-label="@L["HyperV.Checkpoints"]" class="mat-num mat-hide-md">@m.Checkpoints</td>
+                    <td class="mh-acts-cell"><span class="mh-acts">
+                        @if (m.Running)
+                        {
+                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/clients/@id/hyperv/@m.Id/screen?name=@Uri.EscapeDataString(m.Name)" data-modal="lg" aria-label="@L["HyperV.Console"]" data-tip="@L["HyperV.Console"]">@Ui.Icon("tv")</a>
+                            <mh-act client="@id" act="hyperv/shutdown" val-name="@m.Name" val-id="@m.Id" icon="power" label="@L["Power.Shutdown"]" ask="@L["HyperV.Shutdown.Ask", m.Name]" />
+                        }
+                        else
+                        {
+                            <mh-act client="@id" act="hyperv/start" val-name="@m.Name" val-id="@m.Id" icon="play" label="@L["Docker.Start"]" />
+                        }
+                        <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-menu-toggle="vm-@m.Id" aria-haspopup="menu" aria-expanded="false" aria-label="@L["Device.More", m.Name]">@Ui.Icon("more-horizontal")</button>
+                    </span>
+                    <div class="mat-menu" id="vm-@m.Id" role="menu" aria-label="@m.Name" hidden>
+                        <a class="mat-menu__item" role="menuitem" href="/clients/@id/do/hyperv/checkpoint?id=@m.Id&amp;name=@Uri.EscapeDataString(m.Name)" data-modal>@Ui.Icon("clock")<span>@L["HyperV.Checkpoint.New"]</span></a>
+                        @if (m.Running)
+                        {
+                            <mh-act menu client="@id" act="hyperv/restart" val-name="@m.Name" val-id="@m.Id" icon="refresh" label="@L["Power.Restart"]" ask="@L["HyperV.Restart.Ask", m.Name]" />
+                            <mh-act menu client="@id" act="hyperv/save" val-name="@m.Name" val-id="@m.Id" icon="save" label="@L["HyperV.Save"]" />
+                            <mh-act menu client="@id" act="hyperv/off" val-name="@m.Name" val-id="@m.Id" icon="stop" label="@L["HyperV.Off"]" ask="@L["HyperV.Off.Ask", m.Name]" danger />
+                        }
+                        else if (m.Off)
+                        {
+                            <mh-act menu client="@id" act="hyperv/remove" val-name="@m.Name" val-id="@m.Id" icon="trash" label="@L["Common.Delete"]" ask="@L["HyperV.Remove.Ask", m.Name]" danger />
+                        }
+                    </div></td>
+                </tr>
+            }
+        </tbody>
+    </mh-table>
+}
+<div class="mat-cols mh-mt">
+    @if (checkpoints.Count > 0)
+    {
+        <div class="mat-col-12 mat-col-lg-7">
+            <section class="mat-card mat-card--flush" aria-labelledby="checkpoints-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="checkpoints-title">@Ui.Icon("clock")@L["HyperV.Checkpoints"]</h2></div>
+                <div class="mat-card__body"><ul class="mat-itemlist mat-itemlist--lines-inset">
+                    @foreach (var p in checkpoints)
+                    {
+                        <li class="mat-item"><div class="mat-item__row">
+                            <span class="mat-item__main"><span class="mat-item__body"><span class="mat-item__title">@p.Name</span><span class="mat-item__text">@p.Machine · @Ui.When(p.Created, Model.Zone)</span></span></span>
+                            <span class="mat-item__aside mh-acts">
+                                <mh-act client="@id" act="hyperv/revert" val-name="@($"{p.Machine}: {p.Name}")" val-id="@p.Id" icon="undo" label="@L["HyperV.Revert"]" ask="@L["HyperV.Revert.Ask", p.Machine, p.Name]" danger />
+                                <mh-act client="@id" act="hyperv/checkpoint-remove" val-name="@($"{p.Machine}: {p.Name}")" val-id="@p.Id" icon="trash" label="@L["Common.Delete"]" ask="@L["HyperV.Checkpoint.Remove.Ask", p.Name]" danger />
+                            </span>
+                        </div></li>
+                    }
+                </ul></div>
+            </section>
+        </div>
+    }
+    @if (switches.Count > 0)
+    {
+        <div class="mat-col-12 mat-col-lg-5">
+            <section class="mat-card mat-card--flush" aria-labelledby="switches-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="switches-title">@Ui.Icon("network")@L["HyperV.Switches"]</h2></div>
+                <div class="mat-card__body"><ul class="mat-itemlist mat-itemlist--lines-inset">
+                    @foreach (var w in switches)
+                    {
+                        <li class="mat-item"><div class="mat-item__main"><span class="mat-item__body"><span class="mat-item__title">@w.Name</span><span class="mat-item__text">@L["HyperV.Switch." + (w.Type is "External" or "Internal" or "Private" ? w.Type : "Internal")]</span></span><span class="mat-item__end">@w.Machines</span></div></li>
+                    }
+                </ul></div>
+            </section>
+        </div>
+    }
+</div>

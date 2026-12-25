@@ -1,0 +1,210 @@
+@page "/clients/{id:long}"
+@model MatHub.Pages.Clients.OverviewModel
+@using MatHub.Protocol
+@using MatHub.Services.Access
+@{
+    var c = Model.Client;
+    ViewData["Title"] = c.Name;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, "/clients"), (c.Name, null) };
+    ViewData["Tab"] = "general";
+    ViewData["Width"] = "wide";
+    var online = Model.Detail.Online;
+    var sessions = online ? DeviceState.SessionsOf(c.Sessions) : [];
+    var on = Model.Areas.ToList();
+    var hint = DeviceHints.Of(c);
+}
+
+<partial name="_ClientHead" model="Model" />
+
+@if (c.Status == ClientStatus.Pending)
+{
+    <div class="mat-alert mat-alert--warning" role="status">
+        @Ui.Icon("clock")
+        <div class="mat-alert__body">
+            <strong class="mat-alert__title">@L["Clients.PendingTitle"]</strong>
+            <p>@L["Clients.PendingText"]</p>
+            @if (Me.Can(Permission.ClientsEnroll))
+            {
+                <form method="post" asp-page-handler="Approve" class="mat-alert__actions">
+                    <button type="submit" class="mat-btn mat-btn--primary mat-btn--sm">@Ui.Icon("check")<span>@L["Clients.Approve"]</span></button>
+                </form>
+            }
+        </div>
+    </div>
+}
+
+@if (online)
+{
+    <div class="mh-load" data-load-of="@c.Id">
+        @foreach (var (key, icon) in new[] { ("cpu", "cpu"), ("memory", "database"), ("network", "network") })
+        {
+            <section class="mat-card mh-load__card" data-load="@key" aria-label="@L["Load." + key]">
+                <div class="mh-load__head">@Ui.Icon(icon)<span>@L["Load." + key]</span><small data-when></small></div>
+                <strong class="mh-load__value" data-value>@(key == "cpu" && c.LoadCpu is { } cpu ? cpu + " %" : key == "memory" && c.LoadMemory is { } mem ? mem + " %" : "–")</strong>
+                <div class="mh-load__plot" data-plot></div>
+            </section>
+        }
+    </div>
+}
+
+<div class="mat-cols">
+    <div class="mat-col-12 mat-col-lg-7">
+        @if (c.RebootPendingSince is not null && c.Status == ClientStatus.Active)
+        {
+            <section class="mat-card" aria-labelledby="restart-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="restart-title">@Ui.Icon("power")@L["Clients.RebootPending"]</h2></div>
+                <div class="mat-card__body mh-row">
+                    <p class="mh-muted">@(Model.NextWindow is { } next ? L["Power.When.window.Next", Dates.Stamp(next, Model.Zone)].Value : L["Device.Restart.Text"].Value)</p>
+                    @if (Me.Can(Permission.DevicesPower))
+                    {
+                        <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/devices/power?action=restart&amp;client=@c.Id" data-modal>@Ui.Icon("clock")<span>@L["Power.Plan"]</span></a>
+                    }
+                </div>
+            </section>
+        }
+        @if (c.StoppedServices > 0 && Model.Can?.StoppedServices is { Count: > 0 } stopped)
+        {
+            <section class="mat-card mat-card--flush" aria-labelledby="stopped-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="stopped-title">@Ui.Icon("alert")@L["Device.StoppedServices"]</h2></div>
+                <div class="mat-card__body"><ul class="mat-itemlist mat-itemlist--lines-inset">
+                    @foreach (var s in stopped.Take(8))
+                    {
+                        <li class="mat-item"><div class="mat-item__main"><span class="mat-item__body"><span class="mat-item__title">@s</span></span>@if (Model.CanLive) { <span class="mat-item__end"><a href="/clients/@c.Id/live?view=services">@L["Device.Look"]</a></span> }</div></li>
+                    }
+                </ul></div>
+            </section>
+        }
+        @if (sessions.Count > 0)
+        {
+            <section class="mat-card mat-card--flush" aria-labelledby="people-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="people-title">@Ui.Icon("user")@L["Device.SignedIn"]</h2></div>
+                <div class="mat-card__body"><ul class="mat-itemlist mat-itemlist--lines-inset">
+                    @foreach (var s in sessions.Take(5))
+                    {
+                        <li class="mat-item"><div class="mat-item__row">
+                            <span class="mat-item__main"><span class="mat-item__lead"><span class="mat-item__tile @(s.State == SessionStates.Active ? "mat-item__tile--ok" : "")">@Ui.Icon("user")</span></span><span class="mat-item__body"><span class="mat-item__title">@DeviceSessions.ShortName(s.User)</span><span class="mat-item__text">@(s.Console ? L["Sessions.AtDevice"].Value : s.From is { Length: > 0 } from ? L["Sessions.From", from].Value : L["Sessions.State." + (s.State == SessionStates.Active ? "active" : "disconnected")].Value) · @Ui.When(s.Since, Model.Zone)</span></span></span>
+                            @if (Me.Can(Permission.DevicesSessions)) { <span class="mat-item__aside"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/devices/message?client=@c.Id&amp;session=@s.Id" data-modal>@Ui.Icon("message-square")<span>@L["Sessions.Message"]</span></a></span> }
+                        </div></li>
+                    }
+                </ul></div>
+                @if (sessions.Count > 5 && Me.Can(Permission.DevicesSessions))
+                {
+                    <div class="mat-card__foot"><a href="/clients/@c.Id/sessions">@L["Device.AllSessions", sessions.Count]</a></div>
+                }
+            </section>
+        }
+        @if (on.Count > 0)
+        {
+            <section class="mat-card mat-card--flush" aria-labelledby="on-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="on-title">@Ui.Icon(c.Kind == DeviceKind.Pc ? "monitor" : "server")@L["Device.On"]</h2></div>
+                <div class="mat-card__body"><ul class="mat-itemlist mat-itemlist--lines-inset">
+                    @foreach (var a in on)
+                    {
+                        <li class="mat-item"><a class="mat-item__main" href="/clients/@c.Id/@a.Key">
+                            <span class="mat-item__lead"><span class="mat-item__tile">@Ui.Icon(a.Icon)</span></span>
+                            <span class="mat-item__body"><span class="mat-item__title">@L[a.Key == "features" && c.Kind == DeviceKind.Pc ? "Device.Area.features.pc" : a.Title]</span></span>
+                            <span class="mat-item__end">@DeviceHints.StateOf(a, c, Model.Can)</span><span class="mat-item__chevron">@Ui.Icon("chevron-right")</span>
+                        </a></li>
+                    }
+                </ul></div>
+            </section>
+        }
+    </div>
+    <div class="mat-col-12 mat-col-lg-5">
+        @if (Model.Disks.Count > 0)
+        {
+            <section class="mat-card" aria-labelledby="disks-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="disks-title">@Ui.Icon("hard-drive")@L["Inventory.Disks"]</h2></div>
+                <div class="mat-card__body"><ul class="mh-bars">
+                    @foreach (var d in Model.Disks.Where(d => d.TotalBytes > 0))
+                    {
+                        <li class="mh-bars__row"><span class="mh-bars__label">@d.Name</span><span class="mh-bars__value">@L["Device.Free", Ui.Bytes(d.FreeBytes)]</span><div class="mh-bars__meter"><partial name="_Meter" model="@(((int)Math.Round((d.TotalBytes - d.FreeBytes) * 100.0 / d.TotalBytes), d.Name))" /></div></li>
+                    }
+                </ul></div>
+            </section>
+        }
+        <section class="mat-card" aria-labelledby="facts-title">
+            <div class="mat-card__head"><h2 class="mat-card__title" id="facts-title">@Ui.Icon("info")@L["Device.Facts"]</h2>@if (Model.CanManage) { <a class="mat-btn mat-btn--ghost mat-btn--sm mh-head-end" href="/clients/@c.Id/edit">@Ui.Icon("edit")<span>@L["Common.Edit"]</span></a> }</div>
+            <div class="mat-card__body"><dl class="mh-dl">
+                @if (!string.IsNullOrEmpty(c.Description)) { <dt>@L["Common.Description"]</dt><dd>@c.Description</dd> }
+                <dt>@L["Clients.Model"]</dt><dd>@(string.Join(" ", new[] { c.Manufacturer, c.Model }.Where(x => x is not null)) is { Length: > 0 } m ? m : "–")</dd>
+                @if (c.SerialNumber is not null) { <dt>@L["Clients.Serial"]</dt><dd class="mat-mono">@c.SerialNumber</dd> }
+                @if (c.AssignedTo is not null) { <dt>@L["Clients.AssignedTo"]</dt><dd>@c.AssignedTo</dd> }
+                @if (c.Location is not null) { <dt>@L["Clients.Location"]</dt><dd>@c.Location</dd> }
+                @if (c.InventoryNumber is not null) { <dt>@L["Clients.Column.inventory"]</dt><dd class="mat-mono">@c.InventoryNumber</dd> }
+                <dt>@L["Clients.Col.Address"]</dt><dd class="mat-mono">@(c.IpAddresses?.Split(',')[0] ?? "–")</dd>
+                <dt>@L["Clients.Domain"]</dt><dd>@(c.Domain ?? L["Inventory.Workgroup"].Value)</dd>
+                @if (c.MacAddresses is not null) { <dt>@L["Power.Wake"]</dt><dd>@(Model.Waker is { } w ? L["Device.Wake.By", w] : L["Device.Wake.No"])</dd> }
+                @if (Model.Can?.Virtual == true) { <dt>@L["Device.RunsOn"]</dt><dd>@(Model.Can.VirtualHost ?? L["Device.Virtual"].Value)</dd> }
+                @if (DeviceState.IsProtected(c)) { <dt>@L["Device.Protected"]</dt><dd>@L[c.Kind == DeviceKind.DomainController ? "Device.Protected.Dc" : "Common.Yes"]</dd> }
+                @if (c.Tags.Length > 0) { <dt>@L["Clients.Tags"]</dt><dd class="mh-pills">@foreach (var t in c.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries)) { <span class="mat-tag">@t</span> }</dd> }
+                <dt>Agent</dt><dd class="mat-mono">@(c.AgentVersion ?? "–")</dd>
+            </dl></div>
+        </section>
+        @if (c.Status != ClientStatus.Pending)
+        {
+            <section class="mat-card mat-card--flush" aria-labelledby="actions-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="actions-title">@Ui.Icon("play")@L["Clients.Actions"]</h2></div>
+                <div class="mat-card__body">
+                    <ul class="mat-itemlist mat-itemlist--lines-inset">
+                        @if (Model.CanRun && c.Status == ClientStatus.Active)
+                        {
+                            <li class="mat-item"><a class="mat-item__main" href="/jobs/new?client=@c.Id">
+                                <span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--accent">@Ui.Icon("play")</span></span>
+                                <span class="mat-item__body"><span class="mat-item__title">@L["Clients.Run"]</span><span class="mat-item__text">@L["Clients.Run.Hint"]</span></span>
+                                <span class="mat-item__chevron">@Ui.Icon("chevron-right")</span>
+                            </a></li>
+                            @if (c.UpdatesAvailable > 0)
+                            {
+                                <li class="mat-item"><a class="mat-item__main" href="/clients/@c.Id/software?updates=1">
+                                    <span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--warn">@Ui.Icon("refresh")</span></span>
+                                    <span class="mat-item__body"><span class="mat-item__title">@L["Clients.UpdatesWaiting", c.UpdatesAvailable]</span><span class="mat-item__text">@L["Clients.UpdatesWaiting.Hint"]</span></span>
+                                    <span class="mat-item__chevron">@Ui.Icon("chevron-right")</span>
+                                </a></li>
+                            }
+                            <li class="mat-item"><a class="mat-item__main" href="/jobs/new?client=@c.Id&amp;kind=Restart">
+                                <span class="mat-item__lead"><span class="mat-item__tile">@Ui.Icon("power")</span></span>
+                                <span class="mat-item__body"><span class="mat-item__title">@L["Jobs.Kind.Restart"]</span><span class="mat-item__text">@L["Jobs.Kind.Restart.Hint"]</span></span>
+                                <span class="mat-item__chevron">@Ui.Icon("chevron-right")</span>
+                            </a></li>
+                        }
+                        <li class="mat-item">
+                            <form method="post" asp-page-handler="Inventory" class="mat-item__row">
+                                <button type="submit" class="mat-item__main" disabled="@c.InventoryRequested">
+                                    <span class="mat-item__lead"><span class="mat-item__tile">@Ui.Icon("list-checks")</span></span>
+                                    <span class="mat-item__body"><span class="mat-item__title">@L[c.InventoryRequested ? "Clients.InventoryPending" : "Clients.RequestInventory"]</span><span class="mat-item__text">@L[c.InventoryRequested ? "Clients.InventoryPending.Hint" : "Clients.RequestInventory.Hint"]</span></span>
+                                </button>
+                            </form>
+                        </li>
+                        @if (c.Status == ClientStatus.Active && Model.CanManage)
+                        {
+                            <li class="mat-item">
+                                <form method="post" asp-page-handler="Disable" class="mat-item__row">
+                                    <button type="submit" class="mat-item__main" data-confirm="@L["Clients.DisableConfirm", c.Name]" data-confirm-ok="@L["Clients.Disable"]">
+                                        <span class="mat-item__lead"><span class="mat-item__tile">@Ui.Icon("pause")</span></span>
+                                        <span class="mat-item__body"><span class="mat-item__title">@L["Clients.Disable"]</span><span class="mat-item__text">@L["Clients.Disable.Hint"]</span></span>
+                                    </button>
+                                </form>
+                            </li>
+                        }
+                        else if (c.Status == ClientStatus.Disabled && Me.Can(Permission.ClientsEnroll))
+                        {
+                            <li class="mat-item">
+                                <form method="post" asp-page-handler="Approve" class="mat-item__row">
+                                    <button type="submit" class="mat-item__main">
+                                        <span class="mat-item__lead"><span class="mat-item__tile mat-item__tile--ok">@Ui.Icon("play")</span></span>
+                                        <span class="mat-item__body"><span class="mat-item__title">@L["Clients.Enable"]</span><span class="mat-item__text">@L["Clients.Enable.Hint"]</span></span>
+                                    </button>
+                                </form>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </section>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script type="module" src="~/js/device.js" asp-append-version="true"></script>
+}

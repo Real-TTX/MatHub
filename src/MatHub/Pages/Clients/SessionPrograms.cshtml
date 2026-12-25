@@ -1,0 +1,32 @@
+@page "/clients/{id:long}/sessions/{session:int}"
+@model MatHub.Pages.Clients.SessionProgramsModel
+@using MatHub.Protocol
+@{
+    ViewData["Title"] = L["Sessions.Programs.Of", Model.Who].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, "/clients"), (Model.Client.Name, $"/clients/{Model.Id}"), (L["Sessions.Title"].Value, $"/clients/{Model.Id}/sessions"), (Model.Who, null) };
+}
+<div data-modal-content>
+    @if (Model.Error is not null)
+    {
+        <div class="mat-alert mat-alert--warning" role="status">@Ui.Icon("alert")<div class="mat-alert__body"><p>@Model.Error</p></div></div>
+    }
+    else if (Model.Programs.Count == 0)
+    {
+        <p class="mat-empty">@L["Sessions.Programs.None"]</p>
+    }
+    else
+    {
+        <ul class="mat-itemlist mat-itemlist--inset">
+            @foreach (var p in Model.Programs)
+            {
+                <li class="mat-item"><div class="mat-item__row">
+                    <span class="mat-item__main"><span class="mat-item__body"><span class="mat-item__title">@p.Name</span><span class="mat-item__text">@Ui.Bytes(p.Memory)@(p.Count > 1 ? " · " + L["Sessions.Processes", p.Count].Value : "")</span></span></span>
+                    <span class="mat-item__aside"><mh-act url="@($"/live/devices/{Model.Id}/session/{Model.Session}/{SessionActions.End}")" val-text="@p.Process" icon="x-circle" label="@L["Sessions.End"]" ask="@L["Sessions.End.Ask", p.Name]" danger after="item" /></span>
+                </div></li>
+            }
+        </ul>
+    }
+</div>
+@section Scripts {
+    <script type="module" src="~/js/device.js" asp-append-version="true"></script>
+}

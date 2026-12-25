@@ -100,7 +100,7 @@ public static class PowerService
     }
 
     public static IReadOnlyList<string> People(Client c)
-        => ClientService.IsOnline(c.LastSeenDate) ? DeviceState.SessionsOf(c.Sessions).Select(s => s.User[(s.User.LastIndexOf('\\') + 1)..]).Distinct(StringComparer.OrdinalIgnoreCase).ToList() : [];
+        => ClientService.IsOnline(c.LastSeenDate) ? DeviceState.SessionsOf(c.Sessions).Select(s => DeviceSessions.ShortName(s.User)).Distinct(StringComparer.OrdinalIgnoreCase).ToList() : [];
 
     /// <summary>When the next maintenance window of the device opens; null: none applies to it.</summary>
     public static async Task<DateTime?> NextWindowAsync(AppDbContext db, long clientId, CancellationToken ct = default) => await MaintenanceWindows.NextAsync(db, clientId, DateTime.UtcNow, ct);

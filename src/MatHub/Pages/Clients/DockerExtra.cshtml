@@ -1,0 +1,18 @@
+@page "/clients/{id:long}/docker/{what:regex(^(updates|logs)$)}"
+@model MatHub.Pages.Clients.DockerExtraModel
+@if (Model.What == "logs")
+{
+    ViewData["Title"] = L["Docker.Logs.Of", Model.Name].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, "/clients"), (Model.Client.Name, $"/clients/{Model.Id}"), ("Docker", $"/clients/{Model.Id}/docker"), (L["Docker.Logs"].Value, null) };
+    <div data-modal-content>
+        <pre class="mat-code mh-output" data-scroll-end>@(string.IsNullOrEmpty(Model.Logs) ? L["Docker.Logs.Empty"].Value : Model.Logs)</pre>
+    </div>
+}
+else
+{
+    Layout = null;
+    if (Model.Images.Count > 0)
+    {
+        <div class="mat-alert mat-alert--info mh-mb" role="status">@Ui.Icon("refresh")<div class="mat-alert__body"><strong class="mat-alert__title">@L[Model.Images.Count == 1 ? "Docker.Updates.One" : "Docker.Updates", Model.Images.Count]</strong><p class="mh-wrap">@string.Join(", ", Model.Images)</p></div></div>
+    }
+}

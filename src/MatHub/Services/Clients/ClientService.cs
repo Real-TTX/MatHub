@@ -37,6 +37,20 @@ public sealed record ClientRow(
     public bool RebootPending { get; init; }
 
     public bool Scanned { get; init; }
+
+    public DeviceKind Kind { get; init; } = DeviceKind.Pc;
+
+    public int? Cpu { get; init; }
+
+    public int? Memory { get; init; }
+
+    /// <summary>The one thing to know about it (<c>DeviceHints</c>).</summary>
+    public string Hint { get; init; } = "ok";
+
+    /// <summary>What it is for (a server); the people signed in stand in <see cref="People"/>.</summary>
+    public string Roles { get; init; } = string.Empty;
+
+    public string People { get; init; } = string.Empty;
 }
 
 public sealed record ClientList(IReadOnlyList<ClientRow> Items, int Total, int Matching);
@@ -61,6 +75,9 @@ public sealed record ClientForm(string? Description, string? Tags, IReadOnlyList
     public DateOnly? PurchaseDate { get; init; }
 
     public DateOnly? WarrantyDate { get; init; }
+
+    /// <summary>Null: leave it as it is (the person may not decide it).</summary>
+    public bool? Protected { get; init; }
 }
 
 /// <summary>The clients an actor reaches in numbers: by state and by operating system (the overview).</summary>
@@ -76,6 +93,19 @@ public sealed record ClientOverview(int Total, int Online, int Offline, int Pend
     public int MissingSecurity { get; init; }
 
     public int RebootPending { get; init; }
+
+    public int Pcs { get; init; }
+
+    public int Servers { get; init; }
+
+    /// <summary>Online, and something is to be done.</summary>
+    public int Hints { get; init; }
+
+    public int Sessions { get; init; }
+
+    public int Containers { get; init; }
+
+    public bool Docker { get; init; }
 }
 
 public sealed record SoftwareRow(string Name, string? Version, string? Publisher, string? WingetId, string? AvailableVersion);
@@ -118,6 +148,11 @@ public static class ClientService
         {
             "online" => q.Where(x => x.Status == ClientStatus.Active && x.LastSeenDate > since),
             "offline" => q.Where(x => x.Status == ClientStatus.Active && (x.LastSeenDate == null || x.LastSeenDate <= since)),
+            "pc" => q.Where(x => x.Status != ClientStatus.Pending && x.Kind == DeviceKind.Pc),
+            "server" => q.Where(x => x.Status != ClientStatus.Pending && x.Kind != DeviceKind.Pc),
+            "hint" => q.Where(Devices.DeviceHints.Any(since)),
+            "docker" => q.Where(x => x.HasDocker),
+            "hyperv" => q.Where(x => x.HasHyperV),
             "pending" => q.Where(x => x.Status == ClientStatus.Pending),
             "disabled" => q.Where(x => x.Status == ClientStatus.Disabled),
             "updates" => q.Where(x => x.UpdatesAvailable > 0),
@@ -169,23 +204,23 @@ public static class ClientService
             ("findings", true) => q.OrderByDescending(x => x.WorstFinding).ThenByDescending(x => x.Findings).ThenBy(x => x.Name),
             ("user", false) => q.OrderBy(x => x.LastUser).ThenBy(x => x.Name),
             ("user", true) => q.OrderByDescending(x => x.LastUser).ThenBy(x => x.Name),
+            ("cpu", false) => q.OrderBy(x => x.LoadCpu).ThenBy(x => x.Name),
+            ("cpu", true) => q.OrderByDescending(x => x.LastSeenDate > since ? x.LoadCpu ?? -1 : -1).ThenBy(x => x.Name),
+            ("memory", false) => q.OrderBy(x => x.LoadMemory).ThenBy(x => x.Name),
+            ("memory", true) => q.OrderByDescending(x => x.LastSeenDate > since ? x.LoadMemory ?? -1 : -1).ThenBy(x => x.Name),
             ("created", false) => q.OrderBy(x => x.CreateDate),
             ("created", true) => q.OrderByDescending(x => x.CreateDate),
             (_, true) => q.OrderByDescending(x => x.Name),
             _ => q.OrderBy(x => x.Name),
         };
-        var rows = await q.Skip((c.Page - 1) * c.PageSize).Take(c.PageSize)
-            .Select(x => new
-            {
-                x.Id, x.Name, x.Status, x.OperatingSystem, x.IpAddresses, x.LastUser, x.LastSeenDate, x.UpdatesAvailable, x.AgentVersion, x.Domain, x.Model, x.SerialNumber, x.OsBuild, x.Location,
-                x.AssignedTo, x.InventoryNumber, x.Tags, x.PatchesMissing, x.PatchesSecurity, x.Findings, x.WorstFinding, x.RebootPendingSince, x.LastPatchScanDate,
-            })
-            .ToListAsync(ct);
+        var rows = await q.Skip((c.Page - 1) * c.PageSize).Take(c.PageSize).ToListAsync(ct);
         return new ClientList(
             rows.Select(x => new ClientRow(x.Id, x.Name, x.Status, IsOnline(x.LastSeenDate), x.OperatingSystem, x.IpAddresses, x.LastUser, x.LastSeenDate, x.UpdatesAvailable, x.AgentVersion)
             {
                 Domain = x.Domain, Model = x.Model, SerialNumber = x.SerialNumber, OsBuild = x.OsBuild, Location = x.Location, AssignedTo = x.AssignedTo, InventoryNumber = x.InventoryNumber, Tags = x.Tags,
                 Patches = x.PatchesMissing, PatchesSecurity = x.PatchesSecurity, Findings = x.Findings, Worst = x.WorstFinding, RebootPending = x.RebootPendingSince is not null, Scanned = x.LastPatchScanDate is not null,
+                Kind = x.Kind, Cpu = IsOnline(x.LastSeenDate) ? x.LoadCpu : null, Memory = IsOnline(x.LastSeenDate) ? x.LoadMemory : null, Hint = Devices.DeviceHints.Of(x),
+                Roles = Devices.DeviceHints.RoleText(Devices.DeviceHints.Roles(x)), People = string.Join(", ", Devices.PowerService.People(x)),
             }).ToList(),
             total, matching);
     }
@@ -200,7 +235,7 @@ public static class ClientService
 
         var since = DateTime.UtcNow - OnlineWindow;
         var rows = await AccessRules.Clients(db, actor).AsNoTracking()
-            .Select(c => new { c.Status, Online = c.LastSeenDate > since, c.OperatingSystem, c.UpdatesAvailable, c.WorstFinding, c.PatchesSecurity, Reboot = c.RebootPendingSince != null })
+            .Select(c => new { c.Status, Online = c.LastSeenDate > since, c.OperatingSystem, c.UpdatesAvailable, c.WorstFinding, c.PatchesSecurity, Reboot = c.RebootPendingSince != null, c.Kind, c.StoppedServices, c.DiskTotalBytes, c.DiskFreeBytes, c.SessionCount, c.Containers, c.HasDocker })
             .ToListAsync(ct);
         var active = rows.Where(r => r.Status == ClientStatus.Active).ToList();
         var systems = active.Where(r => !string.IsNullOrWhiteSpace(r.OperatingSystem)).GroupBy(r => r.OperatingSystem!)
@@ -211,6 +246,9 @@ public static class ClientService
         {
             Critical = active.Count(r => r.WorstFinding == RuleSeverity.Critical), Warning = active.Count(r => r.WorstFinding == RuleSeverity.Warning),
             MissingSecurity = active.Count(r => r.PatchesSecurity > 0), RebootPending = active.Count(r => r.Reboot),
+            Pcs = rows.Count(r => r.Status != ClientStatus.Pending && r.Kind == DeviceKind.Pc), Servers = rows.Count(r => r.Status != ClientStatus.Pending && r.Kind != DeviceKind.Pc),
+            Hints = active.Count(r => r.Online && Devices.DeviceHints.Of(true, r.Reboot, r.DiskTotalBytes, r.DiskFreeBytes, r.StoppedServices, r.WorstFinding, r.PatchesSecurity) != "ok"),
+            Sessions = active.Where(r => r.Online).Sum(r => r.SessionCount), Containers = active.Where(r => r.Online).Sum(r => r.Containers), Docker = active.Any(r => r.HasDocker),
         };
     }
 
@@ -263,6 +301,10 @@ public static class ClientService
         client.Supplier = Clean(form.Supplier, 200);
         client.PurchaseDate = form.PurchaseDate;
         client.WarrantyDate = form.WarrantyDate;
+        if (form.Protected is { } guard && actor.Can(Permission.DevicesProtected))
+        {
+            client.Protected = guard;
+        }
 
         // the static groups the actor may choose: what was ticked is kept, what was not is removed; groups the actor cannot see stay as they are
         var choosable = await AccessRules.Groups(db, actor).Where(g => g.Kind == GroupKind.Static).Select(g => g.Id).ToListAsync(ct);

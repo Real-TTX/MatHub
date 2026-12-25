@@ -1,0 +1,45 @@
+@page "/clients/{id:long}/connect"
+@model MatHub.Pages.Clients.ConnectModel
+@{
+    ViewData["Title"] = L["Connect.To", Model.Client.Name].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, "/clients"), (Model.Client.Name, $"/clients/{Model.Id}"), (L["Device.Remote"].Value, null) };
+    ViewData["Width"] = "narrow";
+    var on = !Model.Off;
+    var pc = Model.Client.Kind == DeviceKind.Pc;
+}
+@if (Model.Go is { } go)
+{
+    <p class="mat-empty">@L["Connect.Opening"] <a href="@go" data-go>@L["Connect.Open"]</a></p>
+}
+else
+{
+    <form method="post" class="mat-form" novalidate data-modal-content target="@(Model.Gate ? "_blank" : null)">
+        <partial name="_FormSummary" model="ViewData.ModelState" />
+        <div class="mat-card"><div class="mat-card__body mat-form">
+            @if (pc && Model.AtComputer is { } at)
+            {
+                <div class="mat-alert mat-alert--warning" role="status">@Ui.Icon("user")<div class="mat-alert__body"><strong class="mat-alert__title">@L["Power.SignedIn.One", DeviceSessions.ShortName(at.User)]</strong><p>@L["Connect.Locks"]</p></div></div>
+            }
+            @if (!on)
+            {
+                <p>@L[Model.MayTurnOn ? "Connect.Off" : "Connect.Off.Ask"]</p>
+                <input type="hidden" name="TurnOn" value="true" />
+            }
+            else
+            {
+                <p>@L[Model.Gate ? "Connect.Text" : "Connect.File.Text"]</p>
+            }
+            @if (!Model.Gate && Me.IsAdmin)
+            {
+                <p class="mat-hint">@L["Connect.Gate.Hint"] <a href="/Admin/System#gate">@L["System.Title"]</a></p>
+            }
+        </div></div>
+        @if (on || Model.MayTurnOn)
+        {
+            <mh-buttons save="@L[on ? Model.Gate ? "Connect.Do" : "Connect.File" : "Connect.TurnOn"]" save-icon="@(Model.Gate ? "monitor" : "download")" back="@($"/clients/{Model.Id}")" />
+        }
+    </form>
+}
+@section Scripts {
+    <script type="module" src="~/js/device.js" asp-append-version="true"></script>
+}

@@ -176,5 +176,5 @@ function start(root) {
     if (answer.ok) { input.value = ''; toast(t('Live.Sent'), 'success'); } else fail(answer.error || t('Live.Refused'));
   });
 
-  show('processes');
+  show(root.querySelector(`[data-live-view="${root.dataset.liveStart}"]`) ? root.dataset.liveStart : 'processes');
 }

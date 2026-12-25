@@ -26,6 +26,9 @@ public sealed class IndexModel(AccountService accounts, CurrentUser me, AppDbCon
 
     public IReadOnlyList<ClientRow> Pending { get; private set; } = [];
 
+    /// <summary>The devices with something to do: a restart, a full disk, a stopped service; servers first.</summary>
+    public IReadOnlyList<ClientRow> ToDo { get; private set; } = [];
+
     /// <summary>Versions that wait for a test or an approval.</summary>
     public IReadOnlyList<PendingRow> PendingVersions { get; private set; } = [];
 
@@ -60,6 +63,11 @@ public sealed class IndexModel(AccountService accounts, CurrentUser me, AppDbCon
         if (me.Actor.Can(Permission.ClientsEnroll))
         {
             Pending = (await ClientService.ListAsync(db, me.Actor, new ClientCriteria(null, "pending", null, null, "created", true, 1, 5), ct))?.Items ?? [];
+        }
+
+        if (Clients is { Hints: > 0 })
+        {
+            ToDo = ((await ClientService.ListAsync(db, me.Actor, new ClientCriteria(null, "hint", null, null, "name", false, 1, 50), ct))?.Items ?? []).OrderBy(c => c.Kind == DeviceKind.Pc).Take(6).ToList();
         }
 
         if (await UpdateService.OverviewAsync(db, me.Actor, ct) is { } updates)

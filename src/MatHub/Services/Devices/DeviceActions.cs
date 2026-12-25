@@ -22,7 +22,7 @@ public sealed record DeviceAction(string Permission, string[] Fields, string[]? 
 public static partial class DeviceActions
 {
     /// <summary>Values that are never written down.</summary>
-    public static readonly IReadOnlySet<string> Silent = new HashSet<string>(StringComparer.Ordinal) { "password", "file", "compose", "id" };
+    public static readonly IReadOnlySet<string> Silent = new HashSet<string>(StringComparer.Ordinal) { "password", "file", "compose", "id", "text", "code" };
 
     private static readonly string[] Thing = ["name", "id"];
 
@@ -54,6 +54,11 @@ public static partial class DeviceActions
         ["hyperv/checkpoint-remove"] = new(Permission.DevicesHyperV, ["name", "id"], Seconds: 300),
         ["hyperv/create"] = new(Permission.DevicesHyperV, ["name", "processors", "memory", "disk", "switch", "iso"], ["switch", "iso"], JobKind.HyperV, 1800),
         ["hyperv/remove"] = new(Permission.DevicesHyperV, Thing, Seconds: 180),
+
+        // the keyboard of a machine; what is typed is never written down
+        ["hyperv/type"] = new(Permission.DevicesHyperV, ["name", "id", "text"], Check: v => v["text"].Length <= 200 ? null : "Device.Error.Text"),
+        ["hyperv/key"] = new(Permission.DevicesHyperV, ["name", "id", "code"], Check: v => v["code"] is "13" or "9" or "27" or "38" or "40" or "8" ? null : "Live.Error.Argument"),
+        ["hyperv/secure"] = new(Permission.DevicesHyperV, Thing),
 
         // remote desktop of the device itself
         ["remote/on"] = new(Permission.DevicesRoles, [], SecondFactor: true),

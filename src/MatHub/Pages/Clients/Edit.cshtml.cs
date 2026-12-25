@@ -9,8 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace MatHub.Pages.Clients;
 
 /// <summary>
-/// A client, tab General: what a person may change (description, tags, the static groups), its facts, and what can be done with it (approve, run something,
-/// ask for an inventory, switch off, delete).
+/// What a person may change of a device (description, tags, the static groups, what is known about it as a thing somebody bought, whether it is protected), and its removal.
 /// </summary>
 public sealed class EditModel(AppDbContext db) : ClientPageModel(db)
 {
@@ -35,6 +34,9 @@ public sealed class EditModel(AppDbContext db) : ClientPageModel(db)
 
     [BindProperty] public string WarrantyDate { get; set; } = string.Empty;
 
+    /// <summary>Only people with the right for protected devices work on it.</summary>
+    [BindProperty] public bool Protected { get; set; }
+
     public List<Choice> GroupChoices { get; private set; } = [];
 
     public async Task<IActionResult> OnGetAsync()
@@ -44,6 +46,7 @@ public sealed class EditModel(AppDbContext db) : ClientPageModel(db)
             return NotFound();
         }
 
+        Protected = Client.Protected;
         Description = Client.Description ?? string.Empty;
         Tags = Client.Tags.Replace(",", ", ", StringComparison.Ordinal);
         InventoryNumber = Client.InventoryNumber ?? string.Empty;
@@ -64,7 +67,7 @@ public sealed class EditModel(AppDbContext db) : ClientPageModel(db)
         var form = new ClientForm(Description, Tags, ids)
         {
             InventoryNumber = InventoryNumber, AssignedTo = AssignedTo, Location = Location, CostCenter = CostCenter, Supplier = Supplier,
-            PurchaseDate = Dates.ParseIso(PurchaseDate), WarrantyDate = Dates.ParseIso(WarrantyDate),
+            PurchaseDate = Dates.ParseIso(PurchaseDate), WarrantyDate = Dates.ParseIso(WarrantyDate), Protected = Me.Can(MatHub.Services.Access.Permission.DevicesProtected) && Request.Form.ContainsKey(nameof(Protected)) ? Protected : null,
         };
         var outcome = await ClientService.SaveAsync(Db, Me.Actor, Id, form, HttpContext.RequestAborted);
         if (outcome.NotAllowed)
@@ -73,21 +76,6 @@ public sealed class EditModel(AppDbContext db) : ClientPageModel(db)
         }
 
         Flash(Text.T("Common.SavedNamed", outcome.Value!.Name));
-        return LocalRedirect($"/clients/{Id}");
-    }
-
-    public async Task<IActionResult> OnPostApproveAsync() => await StatusAsync(ClientStatus.Active, "Clients.Approved");
-
-    public async Task<IActionResult> OnPostDisableAsync() => await StatusAsync(ClientStatus.Disabled, "Clients.Disabled");
-
-    public async Task<IActionResult> OnPostInventoryAsync()
-    {
-        if (!await ClientService.RequestInventoryAsync(Db, Me.Actor, Id, HttpContext.RequestAborted))
-        {
-            return NotFound();
-        }
-
-        Flash(Text.T("Clients.InventoryRequested"));
         return LocalRedirect($"/clients/{Id}");
     }
 
@@ -101,18 +89,6 @@ public sealed class EditModel(AppDbContext db) : ClientPageModel(db)
 
         Flash(Text.T("Common.DeletedNamed", outcome.Value!));
         return LocalRedirect("/clients");
-    }
-
-    private async Task<IActionResult> StatusAsync(ClientStatus status, string message)
-    {
-        var outcome = await ClientService.SetStatusAsync(Db, Me.Actor, Id, status, HttpContext.RequestAborted);
-        if (outcome.NotAllowed)
-        {
-            return NotFound();
-        }
-
-        Flash(Text.T(message, outcome.Value!.Name));
-        return LocalRedirect($"/clients/{Id}");
     }
 
     private async Task<bool> LoadAsync()

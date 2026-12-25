@@ -1,0 +1,24 @@
+@page "/clients/{id:long}/sessions"
+@model MatHub.Pages.Clients.SessionsModel
+@{
+    var c = Model.Client;
+    ViewData["Title"] = c.Name;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, "/clients"), (c.Name, $"/clients/{c.Id}"), (L["Sessions.Title"].Value, null) };
+    ViewData["Tab"] = "sessions";
+    ViewData["Width"] = "wide";
+}
+
+<partial name="_ClientHead" model="Model" />
+
+@if (!Model.Connected)
+{
+    <partial name="_Empty" model="@(new EmptyStateModel("network", L["Live.Offline"].Value, L["Live.Offline.Text"].Value, true))" />
+}
+else
+{
+    <div data-part="/clients/@c.Id/sessions?handler=Part"><partial name="_Loading" model="@L["Sessions.Title"].Value" /></div>
+}
+
+@section Scripts {
+    <script type="module" src="~/js/device.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,43 @@
+@page "/devices/power"
+@model MatHub.Pages.Devices.PowerModel
+@{
+    ViewData["Title"] = L[$"Power.{Model.Verb}.Of", Model.Names].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, "/clients"), (L["Power." + Model.Verb].Value, null) };
+    ViewData["Width"] = "narrow";
+    var people = Model.People;
+}
+<form method="post" class="mat-form" novalidate data-modal-content>
+    <partial name="_FormSummary" model="ViewData.ModelState" />
+    @foreach (var t in Model.Targets) { <input type="hidden" name="client" value="@t.Id" /> }
+    <input type="hidden" name="Action" value="@Model.Action" />
+    <div class="mat-card"><div class="mat-card__body mat-form">
+        @if (Model.Wake)
+        {
+            <p>@L["Power.Wake.Text"]</p>
+        }
+        else if (people.Count > 0)
+        {
+            <div class="mat-alert mat-alert--warning" role="status">@Ui.Icon("user")<div class="mat-alert__body"><strong class="mat-alert__title">@(people.Count == 1 ? L["Power.SignedIn.One", people[0]].Value : L["Power.SignedIn", people.Count].Value)</strong>@if (people.Count > 1) { <p>@string.Join(", ", people.Take(8))@(people.Count > 8 ? " …" : "")</p> }<p>@L["Power.SignedIn.Text"]</p></div></div>
+        }
+        @if (Model.Targets.Count > 1)
+        {
+            <p class="mh-pills">@foreach (var t in Model.Targets) { <span class="mat-tag">@t.Name</span> }</p>
+        }
+        @if (!Model.Wake && Model.Targets.Any(t => t.Kind == DeviceKind.DomainController))
+        {
+            <p class="mh-muted">@L["Power.Dc"]</p>
+        }
+        @if (!Model.Wake)
+        {
+            <mh-field name="When" kind="radios" label="@L["Features.When"]" value="@Model.When" options="Model.Whens" />
+        }
+        @if (Model.Verb == "Shutdown" && Model.Targets.Any(t => !t.CanWake))
+        {
+            <p class="mat-hint">@L["Power.NoWake"]</p>
+        }
+    </div></div>
+    <mh-buttons save="@L["Power." + Model.Verb]" save-icon="power" back="@(Model.Targets.Count == 1 ? $"/clients/{Model.Targets[0].Id}" : "/clients")" />
+</form>
+@section Scripts {
+    <script type="module" src="~/js/device.js" asp-append-version="true"></script>
+}

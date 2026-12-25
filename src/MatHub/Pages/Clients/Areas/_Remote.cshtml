@@ -1,0 +1,37 @@
+@model MatHub.Pages.Clients.AreaView
+@{
+    var r = Model.Get<RemoteState>();
+    var id = Model.Id;
+}
+<div class="mat-cols">
+    <div class="mat-col-12 mat-col-lg-6">
+        <section class="mat-card" aria-labelledby="rdp-title">
+            <div class="mat-card__head"><h2 class="mat-card__title" id="rdp-title">@Ui.Icon("monitor")@L["Remote.Title"]</h2><span class="mat-pill mat-pill--@(r.On ? "ok" : "plain") mh-head-end">@L[r.On ? "Device.State.On" : "Device.State.Off"]</span></div>
+            <div class="mat-card__body mat-form">
+                <p class="mh-muted">@L[r.On ? "Remote.On.Text" : "Remote.Off.Text"]</p>
+                <div class="mat-btn-row mat-btn-row--plain">
+                    @if (r.On)
+                    {
+                        <mh-act client="@id" act="remote/off" icon="x-circle" label="@L["Remote.TurnOff"]" ask="@L["Remote.TurnOff.Ask", Model.Client.Name]" text />
+                    }
+                    else
+                    {
+                        <mh-act client="@id" act="remote/on" icon="check" label="@L["Remote.TurnOn"]" kind="primary" text />
+                    }
+                </div>
+            </div>
+        </section>
+    </div>
+    <div class="mat-col-12 mat-col-lg-6">
+        <section class="mat-card mat-card--flush" aria-labelledby="who-title">
+            <div class="mat-card__head"><h2 class="mat-card__title" id="who-title">@Ui.Icon("users")@L["Remote.Who"]</h2><a class="mat-btn mat-btn--secondary mat-btn--sm mh-head-end" href="/clients/@id/do/remote/allow" data-modal>@Ui.Icon("plus")<span>@L["Remote.Allow"]</span></a></div>
+            <div class="mat-card__body"><ul class="mat-itemlist mat-itemlist--lines-inset">
+                <li class="mat-item"><div class="mat-item__main"><span class="mat-item__body"><span class="mat-item__title">@L["Remote.Admins"]</span><span class="mat-item__text">@L["Remote.Admins.Hint"]</span></span></div></li>
+                @foreach (var p in r.People ?? [])
+                {
+                    <li class="mat-item"><div class="mat-item__row"><span class="mat-item__main"><span class="mat-item__body"><span class="mat-item__title">@p</span></span></span><span class="mat-item__aside"><mh-act client="@id" act="remote/deny" val-account="@p" icon="trash" label="@L["Common.Delete"]" ask="@L["Remote.Deny.Ask", p]" danger /></span></div></li>
+                }
+            </ul></div>
+        </section>
+    </div>
+</div>

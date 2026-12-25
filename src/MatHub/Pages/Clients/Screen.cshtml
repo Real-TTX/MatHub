@@ -1,0 +1,20 @@
+@page "/clients/{id:long}/hyperv/{machine:guid}/screen"
+@model MatHub.Pages.Clients.ScreenModel
+@{
+    ViewData["Title"] = L["HyperV.Screen.Of", Model.Shown].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, "/clients"), (Model.Client.Name, $"/clients/{Model.Id}"), ("Hyper-V", $"/clients/{Model.Id}/hyperv"), (Model.Shown, null) };
+    var (id, vm) = (Model.Id, Model.Machine.ToString());
+}
+<div data-modal-content class="mh-screen" data-screen="/live/devices/@id/hyperv/@vm/screen">
+    <div class="mh-screen__view"><img alt="@L["HyperV.Screen.Of", Model.Shown]" hidden /><p class="mh-screen__note" data-screen-note role="status">@L["Common.Loading"]</p></div>
+    <form class="mh-screen__keys">
+        <input class="mat-input" type="text" maxlength="200" autocomplete="off" aria-label="@L["HyperV.Type"]" placeholder="@L["HyperV.Type"]" />
+        <mh-act client="@id" act="hyperv/type" val-name="@Model.Shown" val-id="@vm" val-text="" icon="keyboard" label="@L["HyperV.Type.Send"]" text after="nothing" />
+        <mh-act client="@id" act="hyperv/key" val-name="@Model.Shown" val-id="@vm" val-code="13" icon="check" label="Enter" text after="nothing" />
+        <mh-act client="@id" act="hyperv/key" val-name="@Model.Shown" val-id="@vm" val-code="9" icon="arrow-right" label="Tab" text after="nothing" />
+        <mh-act client="@id" act="hyperv/secure" val-name="@Model.Shown" val-id="@vm" icon="lock" label="@L["HyperV.Secure"]" text after="nothing" />
+    </form>
+</div>
+@section Scripts {
+    <script type="module" src="~/js/device.js" asp-append-version="true"></script>
+}

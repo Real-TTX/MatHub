@@ -16,7 +16,7 @@
 }
 else
 {
-    <div class="mh-live" data-live-client="@c.Id" data-name="@c.Name">
+    <div class="mh-live" data-live-client="@c.Id" data-live-start="@ViewContext.HttpContext.Request.Query["view"]" data-name="@c.Name">
         <div class="mat-toolbar" role="toolbar" aria-label="@L["Live.Title"]">
             <div class="mat-seg" role="group" aria-label="@L["Live.Title"]">
                 @foreach (var (key, icon) in new[] { ("processes", "cpu"), ("services", "settings"), ("events", "list"), ("console", "terminal"), ("message", "message-square") })

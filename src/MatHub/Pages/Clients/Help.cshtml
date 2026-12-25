@@ -1,0 +1,32 @@
+@page "/clients/{id:long}/help"
+@model MatHub.Pages.Clients.HelpModel
+@{
+    ViewData["Title"] = L["Connect.Help.Of", Model.Who].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, "/clients"), (Model.Client.Name, $"/clients/{Model.Id}"), (L["Device.Help"].Value, null) };
+    ViewData["Width"] = "narrow";
+}
+@if (Model.Go is { } go)
+{
+    <p class="mat-empty">@L["Connect.Opening"] <a href="@go" data-go>@L["Connect.Open"]</a></p>
+}
+else
+{
+    <form method="post" class="mat-form" novalidate data-modal-content target="@(Model.Gate ? "_blank" : null)">
+        <partial name="_FormSummary" model="ViewData.ModelState" />
+        <input type="hidden" name="Session" value="@Model.Session" />
+        <div class="mat-card"><div class="mat-card__body mat-form">
+            <p>@L[Model.Gate ? "Connect.Help.Text" : "Connect.NoGate", Model.Who]</p>
+            @if (!Model.Gate && Me.IsAdmin)
+            {
+                <p><a href="/Admin/System#gate">@L["System.Title"]</a></p>
+            }
+        </div></div>
+        @if (Model.Gate)
+        {
+            <mh-buttons save="@L["Connect.Help.Do"]" save-icon="eye" back="@($"/clients/{Model.Id}")" />
+        }
+    </form>
+}
+@section Scripts {
+    <script type="module" src="~/js/device.js" asp-append-version="true"></script>
+}

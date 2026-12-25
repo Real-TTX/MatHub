@@ -33,6 +33,12 @@ public sealed class SystemModel(InstanceService instance, MailService mail, Agen
 
     [BindProperty] public string RemoteUrl { get; set; } = string.Empty;
 
+    [BindProperty] public string GateUrl { get; set; } = string.Empty;
+
+    [BindProperty] public string GateKey { get; set; } = string.Empty;
+
+    public bool GateKeySet { get; private set; }
+
     [BindProperty] public string AlertRecipients { get; set; } = string.Empty;
 
     [BindProperty] public string AlertWebhook { get; set; } = string.Empty;
@@ -59,6 +65,7 @@ public sealed class SystemModel(InstanceService instance, MailService mail, Agen
         BootUrl = s.BootUrl ?? string.Empty;
         (PatchScanHours, RequireTwoFactor, AlertFailedJobs) = (s.PatchScanHours, s.RequireTwoFactor, s.AlertFailedJobs);
         (RemoteUrl, AlertRecipients, AlertWebhook) = (s.RemoteUrl ?? string.Empty, s.AlertRecipients ?? string.Empty, s.AlertWebhook ?? string.Empty);
+        GateUrl = s.GateUrl ?? string.Empty;
         await LoadAsync();
     }
 
@@ -68,6 +75,7 @@ public sealed class SystemModel(InstanceService instance, MailService mail, Agen
         var change = new HubSettingsChange(RegistrationOpen, PublicUrl, AgentPollSeconds, InventoryHours, JobDays, BootUrl)
         {
             PatchScanHours = PatchScanHours, RequireTwoFactor = RequireTwoFactor, RemoteUrl = RemoteUrl, AlertRecipients = AlertRecipients, AlertWebhook = AlertWebhook, AlertFailedJobs = AlertFailedJobs,
+            GateUrl = GateUrl, GateKey = GateKey,
         };
         if (await instance.SaveSettingsAsync(change) is { } problem)
         {
@@ -92,7 +100,7 @@ public sealed class SystemModel(InstanceService instance, MailService mail, Agen
         Counts = await instance.SnapshotAsync();
         Database = instance.DatabaseName();
         var s = await instance.HubSettingsAsync();
-        PublicUrlFixed = s.PublicUrlFixed;
+        (PublicUrlFixed, GateKeySet) = (s.PublicUrlFixed, s.GateKeySet);
         if (PublicUrlFixed)
         {
             PublicUrl = s.PublicUrl ?? string.Empty;

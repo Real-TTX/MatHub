@@ -1,0 +1,54 @@
+@model MatHub.Pages.Clients.AreaView
+@{
+    var f = Model.Get<FeatureState>();
+    var items = f.Items ?? [];
+    var depth = new Dictionary<string, int>();
+    foreach (var i in items) { depth[i.Name] = i.Parent is not null && depth.TryGetValue(i.Parent, out var d) ? d + 1 : 0; }
+}
+@if (f.Restart)
+{
+    <div class="mat-alert mat-alert--warning mh-mb" role="status">@Ui.Icon("power")<div class="mat-alert__body"><strong class="mat-alert__title">@L["Clients.RebootPending"]</strong><p>@L["Features.RestartFirst"]</p></div></div>
+}
+<div class="mh-features" data-features="@Model.Id" data-server="@(f.Server ? "true" : "false")">
+    <div class="mh-features__list">
+        <div class="mh-part-bar">
+            <div class="mat-seg" role="group" aria-label="@L["Lists.Filter"]">
+                @foreach (var k in f.Server ? new[] { "role", "feature", "on" } : new[] { "feature", "on" })
+                {
+                    <button type="button" class="mat-seg__btn" data-feature-view="@k" aria-pressed="@(k == (f.Server ? "role" : "feature") ? "true" : "false")">@L["Features.View." + k]</button>
+                }
+            </div>
+            <div class="mat-input-icon mh-part-search">@Ui.Icon("search")<input class="mat-input" type="search" data-feature-search placeholder="@L["Lists.Filter"]" aria-label="@L["Lists.Filter"]" autocomplete="off" /></div>
+        </div>
+        <ul class="mat-itemlist mh-feature-list">
+            @foreach (var i in items)
+            {
+                <li class="mat-item" data-feature="@i.Name" data-kind="@(i.Kind == "feature" ? "feature" : "role")" data-parent="@i.Parent" data-depth="@Math.Min(4, depth[i.Name])" data-on="@(i.Installed ? "true" : "false")" data-text="@($"{i.Title} {i.Name}".ToLowerInvariant())">
+                    <label class="mat-item__main">
+                        <span class="mat-item__lead"><input class="mat-item__check" type="checkbox" value="@i.Name" checked="@i.Installed" /></span>
+                        <span class="mat-item__body"><span class="mat-item__title">@i.Title</span>@if (!string.IsNullOrEmpty(i.Text)) { <span class="mat-item__text mh-clamp2">@i.Text</span> }</span>
+                        <span class="mat-item__end">@if (i.Installed) { <span class="mat-pill mat-pill--ok">@(i.Parts > 0 ? L["Features.Parts", i.On, i.Parts].Value : L["Features.Installed"].Value)</span> }</span>
+                    </label>
+                </li>
+            }
+        </ul>
+        <p class="mat-empty" data-feature-none hidden>@L["Clients.Lists.None"]</p>
+    </div>
+    <aside class="mat-card mh-features__side" aria-labelledby="changes-title">
+        <div class="mat-card__head"><h2 class="mat-card__title" id="changes-title">@Ui.Icon("list-checks")@L["Features.Changes"]</h2></div>
+        <div class="mat-card__body mat-form">
+            <p class="mh-muted" data-change-empty>@L["Features.Changes.None"]</p>
+            <ul class="mh-changes" data-changes hidden></ul>
+            <p class="mh-changes__note" data-change-note hidden></p>
+            <div data-change-options hidden class="mat-form">
+                <fieldset class="mat-field"><legend class="mat-label">@L["Features.When"]</legend>
+                    <label class="mat-radio"><input type="radio" name="feature-when" value="now" checked /><span class="mat-radio__text"><strong>@L["Features.When.now"]</strong></span></label>
+                    <label class="mat-radio"><input type="radio" name="feature-when" value="window" /><span class="mat-radio__text"><strong>@L["Power.When.window"]</strong></span></label>
+                </fieldset>
+                <label class="mat-check"><input type="checkbox" data-change-point checked /><span class="mat-check__text"><strong>@L[f.Server ? "Features.Point.Server" : "Features.Point.Pc"]</strong></span></label>
+                <label class="mat-check"><input type="checkbox" data-change-restart /><span class="mat-check__text"><strong>@L["Features.Restart"]</strong></span></label>
+                <button type="button" class="mat-btn mat-btn--primary" data-change-apply>@Ui.Icon("check")<span>@L["Features.Apply"]</span></button>
+            </div>
+        </div>
+    </aside>
+</div>

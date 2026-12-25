@@ -82,7 +82,7 @@ public static class DeviceService
             return job.Ok ? Outcome<DeviceDone>.Success(new DeviceDone(name, null, job.Value!.Id)) : new Outcome<DeviceDone>(null, job.Error, job.NotAllowed);
         }
 
-        ActivityLog.Add(db, actor, "client", "device-" + key.Replace('/', '-'), open.Value!.Name, what, clientId);
+        ActivityLog.Add(db, actor, "client", "device", open.Value!.Name, Localization.Text.T(DeviceActions.Did(key), what), clientId);
         await db.SaveChangesAsync(ct);
         var answer = await QueryAsync<JsonElement?>(clientId, action.Script, values, action.Seconds, ct);
         if (!answer.Ok)

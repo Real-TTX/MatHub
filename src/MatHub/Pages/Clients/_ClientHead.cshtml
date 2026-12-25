@@ -1,15 +1,23 @@
 @model MatHub.Pages.Clients.ClientPageModel
+@using MatHub.Protocol
+@using MatHub.Services.Access
 @*
-    The head of every tab of a client: the tabs (UI rule: an entity with several areas has tabs, each a page of its own) and, above them, the state of the client.
+    The head of every tab of a device: its state, what can be done with it (PowerShell, on and off, connect, help) and the tabs. A tab for what a device has (sessions, Docker, Hyper-V, roles)
+    is there only when it has it.
 *@
 @{
     var active = ViewData["Tab"] as string ?? "general";
     var c = Model.Client;
+    var online = Model.Detail.Online;
+    var on = c.Status == ClientStatus.Active;
+    var power = on && Me.Can(Permission.DevicesPower);
+    var sessions = Me.Can(Permission.DevicesSessions) && on;
+    var server = c.Kind != DeviceKind.Pc;
 }
 <div class="mh-client-head">
     <partial name="_ClientFlags" model="Model.Detail" />
-    <span class="mh-muted">@Ui.Os(c.OperatingSystem)</span>
-    @if (c.LastSeenDate is { } seen)
+    <span class="mh-muted">@Ui.Os(c.OperatingSystem)@(Model.Uptime is { } up ? " · " + L["Device.Running", up].Value : "")</span>
+    @if (!online && c.LastSeenDate is { } seen)
     {
         <span class="mh-muted">@L["Clients.LastSeenAt", Dates.AgoInSentence(seen, Model.Zone)]</span>
     }
@@ -18,29 +26,73 @@
         <a class="mat-tag" data-colour="@g.Colour" href="/clients?group=@g.Id">@g.Name</a>
     }
     <span class="mh-client-head__end">
+        @if (Model.CanLive && online)
+        {
+            <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/clients/@c.Id/live?view=console">@Ui.Icon("terminal")<span>PowerShell</span></a>
+        }
+        @if (power && online)
+        {
+            <button type="button" class="mat-btn mat-btn--secondary mat-btn--sm" data-menu-toggle="power-menu" aria-haspopup="menu" aria-expanded="false">@Ui.Icon("power")<span>@L["Power.Menu"]</span>@Ui.Icon("chevron-down")</button>
+            <div class="mat-menu" id="power-menu" role="menu" aria-label="@L["Power.Menu"]" hidden>
+                <a class="mat-menu__item" role="menuitem" href="/devices/power?action=restart&amp;client=@c.Id" data-modal>@Ui.Icon("refresh")<span>@L["Power.Restart"]</span></a>
+                <a class="mat-menu__item" role="menuitem" href="/devices/power?action=shutdown&amp;client=@c.Id" data-modal>@Ui.Icon("power")<span>@L["Power.Shutdown"]</span></a>
+                @if (!server)
+                {
+                    <div class="mat-menu__sep" role="separator"></div>
+                    <mh-act menu url="@($"/live/devices/{c.Id}/power/sleep")" icon="moon" label="@L["Power.Sleep"]" ask="@(Model.People.Count > 0 ? L["Power.Sleep.Ask", string.Join(", ", Model.People)].Value : null)" after="page" />
+                }
+                @if (sessions && Model.AtComputer is { } at)
+                {
+                    <mh-act menu url="@($"/live/devices/{c.Id}/session/{at.Id}/{SessionActions.Lock}")" icon="lock" label="@L["Power.Lock"]" />
+                    <mh-act menu url="@($"/live/devices/{c.Id}/session/{at.Id}/{SessionActions.SignOut}")" icon="logout" label="@L["Power.SignOut", DeviceSessions.ShortName(at.User)]" ask="@L["Sessions.SignOut.Ask", DeviceSessions.ShortName(at.User)]" danger after="page" />
+                }
+            </div>
+        }
+        else if (power && c.MacAddresses is not null)
+        {
+            <mh-act url="@($"/live/devices/{c.Id}/power/wake")" icon="power" label="@L["Power.Wake"]" text />
+        }
+        @if (Model.CanConnect)
+        {
+            // somebody sits there: help them; else the desktop
+            var help = Model.AtComputer is not null;
+            if (Model.CanRemoteDesktop || c.Kind != DeviceKind.Pc)
+            {
+                <a class="mat-btn mat-btn--@(help ? "secondary" : "primary") mat-btn--sm" href="/clients/@c.Id/connect" data-modal>@Ui.Icon("monitor")<span>@L["Device.Remote"]</span></a>
+            }
+            if (help)
+            {
+                <a class="mat-btn mat-btn--primary mat-btn--sm" href="/clients/@c.Id/help?session=@Model.AtComputer!.Id" data-modal>@Ui.Icon("eye")<span>@L["Device.Help"]</span></a>
+            }
+        }
         @if (Model.RemoteUrl is { } remote)
         {
-            <a class="mat-btn mat-btn--secondary mat-btn--sm" href="@remote" target="_blank" rel="noopener">@Ui.Icon("tv")<span>@L["Clients.Remote"]</span></a>
-        }
-        @if (Model.CanRun)
-        {
-            <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/jobs/new?client=@c.Id">@Ui.Icon("play")<span>@L["Clients.Run"]</span></a>
+            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="@remote" target="_blank" rel="noopener" aria-label="@L["Clients.Remote"]" data-tip="@L["Clients.Remote"]">@Ui.Icon("tv")</a>
         }
     </span>
 </div>
 <mh-tabs label="@L["Clients.Tabs"]">
     <mh-tab href="/clients/@c.Id" active="@(active == "general")">@L["Clients.Tab.General"]</mh-tab>
-    <mh-tab href="/clients/@c.Id/security" active="@(active == "security")">@L["Clients.Tab.Security"]@if (c.WorstFinding >= RuleSeverity.Warning) { <span class="mat-badge mat-badge--@(c.WorstFinding == RuleSeverity.Critical ? "error" : "warn")">@c.Findings</span> }</mh-tab>
-    <mh-tab href="/clients/@c.Id/patches" active="@(active == "patches")">@L["Patches.Title"]@if (c.PatchesMissing > 0) { <span class="mat-badge mat-badge--@(c.PatchesSecurity > 0 ? "warn" : "soft")">@c.PatchesMissing</span> }</mh-tab>
-    <mh-tab href="/clients/@c.Id/inventory" active="@(active == "inventory")">@L["Clients.Tab.Inventory"]</mh-tab>
-    <mh-tab href="/clients/@c.Id/software" active="@(active == "software")">@L["Clients.Tab.Software"]</mh-tab>
-    @if (Model.CanSeeJobs)
+    @if (sessions)
     {
-        <mh-tab href="/clients/@c.Id/jobs" active="@(active == "jobs")">@L["Clients.Tab.Jobs"]</mh-tab>
+        <mh-tab href="/clients/@c.Id/sessions" active="@(active == "sessions")">@L["Sessions.Title"]@if (online && c.SessionCount > 0) { <span class="mat-badge mat-badge--soft">@c.SessionCount</span> }</mh-tab>
     }
+    @foreach (var a in Model.Areas.Where(a => a.Tab || a.Key == active))
+    {
+        var count = a.Key switch { "docker" => c.Containers, "hyperv" => c.VirtualMachines, _ => 0 };
+        <mh-tab href="/clients/@c.Id/@a.Key" active="@(active == a.Key)">@L[a.Key == "features" && !server ? "Device.Area.features.pc" : a.Title]@if (count > 0) { <span class="mat-badge mat-badge--soft">@count</span> }</mh-tab>
+    }
+    <mh-tab href="/clients/@c.Id/software" active="@(active == "software")">@L["Clients.Tab.Software"]</mh-tab>
+    <mh-tab href="/clients/@c.Id/patches" active="@(active == "patches")">@L["Patches.Title"]@if (c.PatchesMissing > 0) { <span class="mat-badge mat-badge--@(c.PatchesSecurity > 0 ? "warn" : "soft")">@c.PatchesMissing</span> }</mh-tab>
+    <mh-tab href="/clients/@c.Id/security" active="@(active == "security")">@L["Clients.Tab.Security"]@if (c.WorstFinding >= RuleSeverity.Warning) { <span class="mat-badge mat-badge--@(c.WorstFinding == RuleSeverity.Critical ? "error" : "warn")">@c.Findings</span> }</mh-tab>
     @if (Model.CanLive)
     {
         <mh-tab href="/clients/@c.Id/live" active="@(active == "live")">@L["Live.Title"]</mh-tab>
+    }
+    <mh-tab href="/clients/@c.Id/inventory" active="@(active == "inventory")">@L["Clients.Tab.Inventory"]</mh-tab>
+    @if (Model.CanSeeJobs)
+    {
+        <mh-tab href="/clients/@c.Id/jobs" active="@(active == "jobs")">@L["Clients.Tab.Jobs"]</mh-tab>
     }
     <mh-tab href="/clients/@c.Id/activity" active="@(active == "activity")">@L["Clients.Tab.Activity"]</mh-tab>
 </mh-tabs>

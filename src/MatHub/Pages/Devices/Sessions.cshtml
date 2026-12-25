@@ -1,0 +1,44 @@
+@page "/sessions"
+@model MatHub.Pages.Devices.SessionsModel
+@{
+    ViewData["Title"] = L["Sessions.Title"].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Sessions.Title"].Value, null) };
+    ViewData["Width"] = "wide";
+    string Href(string host) => "/sessions" + (host.Length == 0 ? "" : "?host=" + host);
+}
+@if (Model.Hosts.Count > 0)
+{
+    <div class="mh-hosts">
+        @foreach (var h in Model.Hosts)
+        {
+            <a class="mat-card mh-host @(Model.Host == h.Id.ToString() ? "is-active" : "")" href="@Href(h.Id.ToString())">
+                <span class="mh-host__name">@Ui.Icon("server")@h.Name</span>
+                <strong class="mh-host__count">@h.Sessions</strong><span class="mh-host__unit">@L[h.Sessions == 1 ? "Sessions.One" : "Sessions.Many"]</span>
+                <span class="mh-host__bar"><small>CPU @(h.Cpu ?? 0) %</small><partial name="_Meter" model="@((h.Cpu ?? 0, "CPU"))" /></span>
+                <span class="mh-host__bar"><small>RAM @(h.Memory ?? 0) %</small><partial name="_Meter" model="@((h.Memory ?? 0, "RAM"))" /></span>
+            </a>
+        }
+    </div>
+}
+<form method="get" action="/sessions" class="mh-part-bar">
+    <nav class="mat-seg mh-seg-scroll" aria-label="@L["Lists.Filter"]">
+        <a class="mat-seg__btn" href="/sessions" aria-pressed="@(Model.Host.Length == 0 ? "true" : "false")">@L["Views.All"]</a>
+        @foreach (var h in Model.Hosts)
+        {
+            <a class="mat-seg__btn" href="@Href(h.Id.ToString())" aria-pressed="@(Model.Host == h.Id.ToString() ? "true" : "false")">@h.Name</a>
+        }
+        @if (Model.Hosts.Count > 0)
+        {
+            <a class="mat-seg__btn" href="@Href("pc")" aria-pressed="@(Model.Host == "pc" ? "true" : "false")">@L["Sessions.AtPcs"]</a>
+        }
+    </nav>
+    @if (Model.Host.Length > 0) { <input type="hidden" name="host" value="@Model.Host" /> }
+    <div class="mat-input-icon mh-part-search">@Ui.Icon("search")<input class="mat-input" type="search" name="q" value="@Model.Search" placeholder="@L["Sessions.Search"]" aria-label="@L["Sessions.Search"]" /></div>
+</form>
+<div data-live-target="sessions" data-live-refresh="20">
+    <partial name="_SessionTable" model="Model.Table" />
+</div>
+@section Scripts {
+    <script type="module" src="~/js/device.js" asp-append-version="true"></script>
+    <script src="~/js/live.js" asp-append-version="true"></script>
+}

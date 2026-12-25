@@ -1,0 +1,50 @@
+@model MatHub.Pages.Clients.AreaView
+@{
+    var s = Model.Get<ShareState>();
+    var id = Model.Id;
+    var shares = s.Shares ?? [];
+    var files = s.Files ?? [];
+}
+<div class="mh-part-bar"><span class="mh-part-bar__space"></span><a class="mat-btn mat-btn--primary mat-btn--sm" href="/clients/@id/do/shares/create">@Ui.Icon("plus")<span>@L["Shares.New"]</span></a></div>
+@if (shares.Count == 0)
+{
+    <partial name="_Empty" model="@(new EmptyStateModel("folder", L["Shares.Empty"].Value, L["Shares.Empty.Text"].Value, true, $"/clients/{id}/do/shares/create", L["Shares.New"].Value))" />
+}
+else
+{
+    <mh-table caption="@L["Device.Area.shares"]">
+        <thead><tr><th scope="col">@L["Common.Name"]</th><th scope="col">@L["Device.Field.path"]</th><th scope="col">@L["Shares.Access"]</th><th scope="col"><span class="mat-sr-only">@L["Device.Actions"]</span></th></tr></thead>
+        <tbody>
+            @foreach (var x in shares)
+            {
+                <tr>
+                    <td data-label="@L["Common.Name"]" class="mat-table__primary">@x.Name</td>
+                    <td data-label="@L["Device.Field.path"]" class="mat-mono mh-wrap">@x.Path</td>
+                    <td data-label="@L["Shares.Access"]"><span class="mh-pills">
+                        @foreach (var a in x.Access ?? [])
+                        {
+                            <span class="mat-tag mh-tag-act">@a.Account: @(a.Denied ? L["Shares.Denied"].Value : a.Right is "read" or "change" or "full" ? L["Device.Option." + a.Right].Value : a.Right)<mh-act client="@id" act="shares/revoke" val-name="@x.Name" val-account="@a.Account" icon="x" label="@L["Shares.Revoke", a.Account]" ask="@L["Shares.Revoke.Ask", a.Account, x.Name]" /></span>
+                        }
+                    </span></td>
+                    <td class="mh-acts-cell"><span class="mh-acts">
+                        <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/clients/@id/do/shares/grant?name=@Uri.EscapeDataString(x.Name)" data-modal aria-label="@L["Shares.Grant"]" data-tip="@L["Shares.Grant"]">@Ui.Icon("user")</a>
+                        <mh-act client="@id" act="shares/remove" val-name="@x.Name" icon="trash" label="@L["Common.Delete"]" ask="@L["Shares.Remove.Ask", x.Name]" danger />
+                    </span></td>
+                </tr>
+            }
+        </tbody>
+    </mh-table>
+}
+@if (files.Count > 0)
+{
+    <h3 class="mh-subhead mh-mt">@L["Shares.Files"]</h3>
+    <mh-table caption="@L["Shares.Files"]">
+        <thead><tr><th scope="col">@L["Shares.File"]</th><th scope="col">@L["Sessions.User"]</th><th scope="col"><span class="mat-sr-only">@L["Device.Actions"]</span></th></tr></thead>
+        <tbody>
+            @foreach (var x in files)
+            {
+                <tr><td data-label="@L["Shares.File"]" class="mat-mono mh-wrap">@x.Path</td><td data-label="@L["Sessions.User"]">@x.User</td><td class="mh-acts-cell"><span class="mh-acts"><mh-act client="@id" act="shares/close" val-name="@x.Path" val-id="@x.Id" icon="x-circle" label="@L["Shares.Close"]" ask="@L["Shares.Close.Ask"]" danger /></span></td></tr>
+            }
+        </tbody>
+    </mh-table>
+}

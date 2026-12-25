@@ -1,0 +1,55 @@
+@model MatHub.Pages.Clients.AreaView
+@{
+    var d = Model.Get<DhcpState>();
+    var id = Model.Id;
+    var scopes = d.Scopes ?? [];
+}
+<div class="mh-part-bar"><span class="mh-part-bar__space"></span><a class="mat-btn mat-btn--primary mat-btn--sm" href="/clients/@id/do/dhcp/scope-create">@Ui.Icon("plus")<span>@L["Dhcp.New"]</span></a></div>
+@if (scopes.Count == 0)
+{
+    <partial name="_Empty" model="@(new EmptyStateModel("network", L["Dhcp.Empty"].Value, L["Dhcp.Empty.Text"].Value, true))" />
+}
+else
+{
+    <mh-table caption="@L["Dhcp.Scopes"]">
+        <thead><tr><th scope="col">@L["Dhcp.Scope"]</th><th scope="col" class="mat-hide-sm">@L["Dhcp.Range"]</th><th scope="col">@L["Dhcp.Usage"]</th><th scope="col">@L["Common.Status"]</th><th scope="col"><span class="mat-sr-only">@L["Device.Actions"]</span></th></tr></thead>
+        <tbody>
+            @foreach (var s in scopes)
+            {
+                var all = Math.Max(1, s.Used + s.Free);
+                <tr>
+                    <td data-label="@L["Dhcp.Scope"]" class="mat-table__primary"><a href="/clients/@id/dhcp?scope=@s.Id">@s.Name</a><span class="mh-subline mat-mono">@s.Id</span></td>
+                    <td data-label="@L["Dhcp.Range"]" class="mat-mono mat-hide-sm">@s.Start – @s.End</td>
+                    <td data-label="@L["Dhcp.Usage"]">@L["Rds.Used", s.Used, all]<div class="mh-meter-cell"><partial name="_Meter" model="@(((int)Math.Round(s.Used * 100.0 / all), s.Name))" /></div></td>
+                    <td data-label="@L["Common.Status"]"><span class="mat-pill mat-pill--@(s.On ? "ok" : "plain")">@L[s.On ? "Device.State.On" : "Device.State.Off"]</span></td>
+                    <td class="mh-acts-cell"><span class="mh-acts">
+                        @if (s.On) { <mh-act client="@id" act="dhcp/scope-off" val-name="@s.Name" val-id="@s.Id" icon="pause" label="@L["Dhcp.Off"]" ask="@L["Dhcp.Off.Ask", s.Name]" /> }
+                        else { <mh-act client="@id" act="dhcp/scope-on" val-name="@s.Name" val-id="@s.Id" icon="play" label="@L["Dhcp.On"]" /> }
+                    </span></td>
+                </tr>
+            }
+        </tbody>
+    </mh-table>
+    <form method="get" action="/clients/@id/dhcp" class="mh-part-bar mh-mt">
+        <h3 class="mh-subhead">@L["Dhcp.Leases", d.Scope ?? ""]</h3>
+        <input type="hidden" name="scope" value="@d.Scope" />
+        <div class="mat-input-icon mh-part-search">@Ui.Icon("search")<input class="mat-input" type="search" name="search" value="@Model.Value("search")" placeholder="@L["Common.Search"]" aria-label="@L["Common.Search"]" /></div>
+        <span class="mh-part-bar__space"></span>
+        <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/clients/@id/do/dhcp/reserve?scope=@d.Scope" data-modal>@Ui.Icon("plus")<span>@L["Dhcp.Reserve"]</span></a>
+    </form>
+    <mh-table caption="@L["Dhcp.Leases", d.Scope ?? ""]">
+        <thead><tr><th scope="col">@L["Clients.Col.Address"]</th><th scope="col">@L["Common.Name"]</th><th scope="col" class="mat-hide-sm">MAC</th><th scope="col">@L["Common.Status"]</th><th scope="col"><span class="mat-sr-only">@L["Device.Actions"]</span></th></tr></thead>
+        <tbody>
+            @foreach (var l in d.Leases ?? [])
+            {
+                <tr>
+                    <td data-label="@L["Clients.Col.Address"]" class="mat-table__primary mat-mono">@l.Address</td>
+                    <td data-label="@L["Common.Name"]">@(string.IsNullOrEmpty(l.Name) ? "–" : l.Name)</td>
+                    <td data-label="MAC" class="mat-mono mat-hide-sm">@l.Mac</td>
+                    <td data-label="@L["Common.Status"]"><span class="mat-pill mat-pill--@(l.Reserved ? "info" : l.Active ? "ok" : "plain")">@(l.Reserved ? L["Dhcp.Reserved"].Value : l.Until is { } u ? L["Dhcp.Until", Dates.Stamp(u, Model.Zone)].Value : L["Dhcp.Active"].Value)</span></td>
+                    <td class="mh-acts-cell"><span class="mh-acts"><mh-act client="@id" act="dhcp/release" val-name="@l.Name" val-scope="@d.Scope" val-address="@l.Address" icon="trash" label="@L["Dhcp.Release"]" ask="@L[l.Reserved ? "Dhcp.Reservation.Ask" : "Dhcp.Release.Ask", l.Address]" danger /></span></td>
+                </tr>
+            }
+        </tbody>
+    </mh-table>
+}

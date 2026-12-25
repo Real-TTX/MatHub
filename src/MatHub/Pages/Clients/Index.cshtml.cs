@@ -19,7 +19,7 @@ public sealed class IndexModel(AppDbContext db, InstanceService instance) : AppP
 {
     private const int PageSize = 50;
     private const string ListName = "clients";
-    private static readonly string[] States = ["online", "offline", "pending", "disabled", "updates", "patches", "findings", "critical", "reboot"];
+    private static readonly string[] States = ["online", "offline", "pending", "disabled", "updates", "patches", "findings", "critical", "reboot", "pc", "server", "hint", "docker", "hyperv"];
     private static readonly string[] StateKeys = ["q", "state", "group", "os", "update", "rule", "patch", "sort", "dir"];
 
     public sealed record ViewLink(string Name, string Url, bool Active, int? Count = null, string? Tone = null);
@@ -49,6 +49,13 @@ public sealed class IndexModel(AppDbContext db, InstanceService instance) : AppP
 
     public bool CanRun => Me.Can(Permission.ScriptsRun) || Me.Can(Permission.PackagesDeploy);
 
+    public bool CanPower => Me.Can(Permission.DevicesPower);
+
+    public bool CanMessage => Me.Can(Permission.DevicesSessions);
+
+    /// <summary>Whether the rows have a box at all: only when something can be done with several.</summary>
+    public bool CanSelect => CanRun || CanPower || CanMessage;
+
     public bool CanEnroll => Me.Can(Permission.ClientsEnroll);
 
     /// <summary>What a view keeps: everything of the address but the page and the row that is shown.</summary>
@@ -64,8 +71,13 @@ public sealed class IndexModel(AppDbContext db, InstanceService instance) : AppP
             return "mat-num mat-table__keep-label";
         }
 
-        var place = Columns.Where(c => c is not ("findings" or "patches" or "updates")).ToList().IndexOf(column);
-        return place == 0 ? "mat-hide-sm" : "mat-hide-md";
+        if (column is "cpu" or "memory")
+        {
+            return "mh-load-cell mat-hide-md";
+        }
+
+        var place = Columns.Where(c => c is not ("findings" or "patches" or "updates" or "cpu" or "memory")).ToList().IndexOf(column);
+        return column == "hint" ? null : place == 0 ? "mat-hide-sm" : "mat-hide-md";
     }
 
     public async Task<IActionResult> OnGetAsync()
@@ -115,7 +127,7 @@ public sealed class IndexModel(AppDbContext db, InstanceService instance) : AppP
             SortOptions =
             [
                 new("name", Text.T("Common.Name")), new("seen", Text.T("Clients.Col.LastSeen")), new("findings", Text.T("Clients.Column.findings")), new("patches", Text.T("Clients.Column.patches")),
-                new("updates", Text.T("Clients.Col.Updates")), new("os", Text.T("Clients.Col.System")), new("user", Text.T("Clients.Col.User")), new("created", Text.T("Clients.Enrolled")),
+                new("updates", Text.T("Clients.Col.Updates")), new("cpu", Text.T("Load.cpu")), new("memory", Text.T("Load.memory")), new("os", Text.T("Clients.Col.System")), new("user", Text.T("Clients.Col.User")), new("created", Text.T("Clients.Enrolled")),
             ],
             Sort = c.Sort,
             Descending = c.Descending,
@@ -195,17 +207,13 @@ public sealed class IndexModel(AppDbContext db, InstanceService instance) : AppP
         var views = new List<ViewLink> { Ready("Views.All", null, o?.Total) };
         if (o is not null)
         {
-            if (Me.Can(Permission.ComplianceView))
+            if (o.Servers > 0)
             {
-                views.Add(Ready("Clients.State.Critical", "critical", o.Critical, "error"));
+                views.Add(Ready("Clients.State.Pc", "pc", o.Pcs));
+                views.Add(Ready("Clients.State.Server", "server", o.Servers));
             }
 
-            if (Me.Can(Permission.PatchesView))
-            {
-                views.Add(Ready("Clients.State.Patches", "patches", o.MissingSecurity, "warn"));
-            }
-
-            views.Add(Ready("Clients.State.Reboot", "reboot", o.RebootPending));
+            views.Add(Ready("Clients.State.Hint", "hint", o.Hints, "warn"));
             views.Add(Ready("Clients.State.Offline", "offline", o.Offline));
             if (o.Pending > 0)
             {
@@ -222,6 +230,10 @@ public sealed class IndexModel(AppDbContext db, InstanceService instance) : AppP
 
     private static object? Cell(ClientRow c, string column) => column switch
     {
+        "who" => c.People.Length > 0 ? c.People : c.Roles,
+        "cpu" => c.Online ? (long?)c.Cpu : null,
+        "memory" => c.Online ? (long?)c.Memory : null,
+        "hint" => c.Status == ClientStatus.Active ? Text.T("Device.Hint." + c.Hint) : null,
         "os" => c.OperatingSystem,
         "build" => c.OsBuild,
         "user" => c.LastUser,

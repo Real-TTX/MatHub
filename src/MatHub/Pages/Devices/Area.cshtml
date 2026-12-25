@@ -1,0 +1,32 @@
+@page "/{key:regex(^(docker|hyperv)$)}"
+@model MatHub.Pages.Devices.AreaModel
+@{
+    var name = L[Model.Area.Title].Value;
+    ViewData["Title"] = name;
+    ViewData["Crumbs"] = new List<(string, string?)> { (name, null) };
+    ViewData["Width"] = "wide";
+}
+@if (Model.Shown is not { } shown)
+{
+    <partial name="_Empty" model="@(new EmptyStateModel(Model.Area.Icon, L["Device.None." + Model.Area.Key].Value, L["Device.None.Text"].Value, true))" />
+}
+else
+{
+    <nav class="mh-devices" aria-label="@L["Clients.Title"]">
+        @foreach (var d in Model.Devices)
+        {
+            <a class="mh-devices__item @(d.Id == shown.Id ? "is-active" : "")" href="/@Model.Area.Key?device=@d.Id" aria-current="@(d.Id == shown.Id ? "true" : null)">@Ui.Icon(d.Online ? "monitor" : "moon")<span>@d.Name</span><span class="mat-badge mat-badge--soft">@d.Count</span></a>
+        }
+    </nav>
+    @if (!Model.Connected)
+    {
+        <partial name="_Empty" model="@(new EmptyStateModel("network", L["Live.Offline"].Value, L["Live.Offline.Text"].Value, true))" />
+    }
+    else
+    {
+        <div data-part="/clients/@shown.Id/@Model.Area.Key?handler=Part" data-client="@shown.Id"><partial name="_Loading" model="@name" /></div>
+    }
+}
+@section Scripts {
+    <script type="module" src="~/js/device.js" asp-append-version="true"></script>
+}

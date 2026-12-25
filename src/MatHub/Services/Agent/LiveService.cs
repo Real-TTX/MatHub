@@ -32,6 +32,16 @@ public static class LiveService
             return Outcome<LiveAnswer>.Fail(Localization.Text.T("Live.Error.Argument"));
         }
 
+        // a change on a protected device: only who may, and only with a second factor; a message changes nothing
+        if (!Reads.Contains(kind) && kind != LiveKinds.Message)
+        {
+            var open = await Devices.DeviceService.OpenAsync(db, actor, clientId, Permission.ClientsRemote, change: true, ct: ct);
+            if (!open.Ok)
+            {
+                return new Outcome<LiveAnswer>(null, open.Error, open.NotAllowed);
+            }
+        }
+
         if (!Reads.Contains(kind))
         {
             // written down before it happens: also when the computer does not answer any more afterwards

@@ -1,0 +1,48 @@
+@model MatHub.Services.Devices.SessionTable
+@using MatHub.Protocol
+@using MatHub.Services.Access
+@* The one table of sessions: of all devices (/sessions) and of one (its tab). *@
+@if (Model.Rows.Count == 0)
+{
+    <partial name="_Empty" model="@(new EmptyStateModel("users", L["Sessions.Empty"].Value, L["Sessions.Empty.Text"].Value, true))" />
+}
+else
+{
+    <mh-table caption="@L["Sessions.Title"]">
+        <thead><tr><th scope="col">@L["Sessions.User"]</th>@if (!Model.Single) { <th scope="col">@L["Clients.One"]</th> }<th scope="col">@L["Common.Status"]</th><th scope="col" class="mat-hide-sm">@L["Sessions.Since"]</th><th scope="col" class="mat-num mat-hide-sm">@L["Device.Memory"]</th><th scope="col"><span class="mat-sr-only">@L["Device.Actions"]</span></th></tr></thead>
+        <tbody>
+            @foreach (var s in Model.Rows)
+            {
+                var url = $"/live/devices/{s.ClientId}/session/{s.Session.Id}";
+                var after = Model.Single ? null : "page";
+                <tr>
+                    <td data-label="@L["Sessions.User"]" class="mat-table__primary"><span class="mh-name">@Ui.Icon("user")@s.Name</span></td>
+                    @if (!Model.Single) { <td data-label="@L["Clients.One"]"><a href="/clients/@s.ClientId/sessions">@s.ClientName</a></td> }
+                    <td data-label="@L["Common.Status"]"><span class="mat-pill mat-pill--@(s.Active ? s.Away ? "warn" : "ok" : "plain")">@(s.Away ? L["Sessions.State.away", s.Session.Idle ?? 0].Value : L["Sessions.State." + (s.Active ? "active" : "disconnected")].Value)</span></td>
+                    <td data-label="@L["Sessions.Since"]" class="mat-hide-sm">@Ui.When(s.Session.Since, Model.Zone)<span class="mh-subline">@(s.Session.Console ? L["Sessions.AtDevice"].Value : s.Session.From is { Length: > 0 } from ? L["Sessions.From", from].Value : "")</span></td>
+                    <td data-label="@L["Device.Memory"]" class="mat-num mat-hide-sm">@(s.Session.Memory > 0 ? Ui.Bytes(s.Session.Memory) : "–")</td>
+                    <td class="mh-acts-cell"><span class="mh-acts">
+                        @if (s.Active && Me.Can(Permission.DevicesConnect))
+                        {
+                            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/clients/@s.ClientId/help?session=@s.Session.Id" data-modal aria-label="@L[s.Session.Console ? "Device.Help" : "Sessions.Watch"]" data-tip="@L[s.Session.Console ? "Device.Help" : "Sessions.Watch"]">@Ui.Icon("eye")</a>
+                        }
+                        <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/devices/message?client=@s.ClientId&amp;session=@s.Session.Id" data-modal aria-label="@L["Sessions.Message"]" data-tip="@L["Sessions.Message"]">@Ui.Icon("message-square")</a>
+                        <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/clients/@s.ClientId/sessions/@s.Session.Id" data-modal="lg" aria-label="@L["Sessions.Programs"]" data-tip="@L["Sessions.Programs"]">@Ui.Icon("list")</a>
+                        <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-menu-toggle="session-@s.Key" aria-haspopup="menu" aria-expanded="false" aria-label="@L["Device.More", s.Name]">@Ui.Icon("more-horizontal")</button>
+                    </span>
+                    <div class="mat-menu" id="session-@s.Key" role="menu" aria-label="@s.Name" hidden>
+                        @if (s.Session.Console)
+                        {
+                            <mh-act menu url="@($"{url}/{SessionActions.Lock}")" icon="lock" label="@L["Power.Lock"]" after="@after" />
+                        }
+                        else if (s.Active)
+                        {
+                            <mh-act menu url="@($"{url}/{SessionActions.Disconnect}")" icon="plug" label="@L["Sessions.Disconnect"]" after="@after" />
+                        }
+                        <mh-act menu url="@($"{url}/{SessionActions.SignOut}")" icon="logout" label="@L["Sessions.SignOut"]" ask="@L["Sessions.SignOut.Ask", s.Name]" danger after="@after" />
+                    </div></td>
+                </tr>
+            }
+        </tbody>
+    </mh-table>
+}

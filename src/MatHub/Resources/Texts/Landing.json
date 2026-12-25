@@ -14,12 +14,12 @@
   "Landing.Lead": { "en": "Know every computer, keep its software up to date and install new ones over the network – self-hosted, in the browser.", "de": "Jeden Computer kennen, seine Software aktuell halten und neue über das Netzwerk installieren – selbst gehostet, im Browser." },
   "Landing.Register": { "en": "Register for free", "de": "Kostenlos registrieren" },
   "Landing.Features": { "en": "Features", "de": "Funktionen" },
-  "Landing.Clients.Title": { "en": "Every client at a glance", "de": "Jeder Client im Blick" },
+  "Landing.Clients.Title": { "en": "Every device at a glance", "de": "Jedes Gerät im Blick" },
   "Landing.Clients.Text": { "en": "A small agent reports hardware, disks, network, the last user and every installed program; groups by hand or by rules.", "de": "Ein kleiner Agent meldet Hardware, Datenträger, Netzwerk, den letzten Benutzer und jedes installierte Programm; Gruppen von Hand oder nach Regeln." },
   "Landing.Updates.Title": { "en": "Updates with one click", "de": "Updates mit einem Klick" },
   "Landing.Updates.Text": { "en": "Assign packages to groups and MatHub installs them, checks them and keeps them up to date – winget, MSI, EXE or script.", "de": "Pakete Gruppen zuweisen, und MatHub installiert sie, prüft sie und hält sie aktuell – winget, MSI, EXE oder Skript." },
   "Landing.Scripts.Title": { "en": "Scripts your way", "de": "Skripte, wie du willst" },
-  "Landing.Scripts.Text": { "en": "Write PowerShell in the code editor, put steps together as blocks or draw a flow with branches – and run it on clients and groups.", "de": "PowerShell im Code-Editor schreiben, Schritte als Blöcke zusammenstellen oder einen Flow mit Verzweigungen zeichnen – und auf Clients und Gruppen ausführen." },
+  "Landing.Scripts.Text": { "en": "Write PowerShell in the code editor, put steps together as blocks or draw a flow with branches – and run it on devices and groups.", "de": "PowerShell im Code-Editor schreiben, Schritte als Blöcke zusammenstellen oder einen Flow mit Verzweigungen zeichnen – und auf Geräten und Gruppen ausführen." },
   "Landing.Rollout.Title": { "en": "Rollout over the network", "de": "Rollout über das Netzwerk" },
-  "Landing.Rollout.Text": { "en": "PXE and iPXE are built in: a new computer boots, installs Windows unattended and turns up as a client.", "de": "PXE und iPXE sind eingebaut: ein neuer Computer bootet, installiert Windows unbeaufsichtigt und erscheint als Client." }
+  "Landing.Rollout.Text": { "en": "PXE and iPXE are built in: a new computer boots, installs Windows unattended and turns up as a device.", "de": "PXE und iPXE sind eingebaut: ein neuer Computer bootet, installiert Windows unbeaufsichtigt und erscheint als Gerät." }
 }

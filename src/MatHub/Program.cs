@@ -7,6 +7,7 @@ using MatHub.Localization;
 using MatHub.Platform;
 using MatHub.Services;
 using MatHub.Services.Agent;
+using MatHub.Services.Devices;
 using MatHub.Services.Deployments;
 using MatHub.Services.Mail;
 using MatHub.Services.Packages;
@@ -72,6 +73,7 @@ builder.Services.AddSingleton<NetbootFiles>();
 builder.Services.AddSingleton<TftpServerInfo>();
 builder.Services.AddHostedService<PlannerService>();
 builder.Services.AddHostedService<MatHub.Services.Security.ManagementService>();
+builder.Services.AddHttpClient(MatHub.Services.Devices.ConnectService.HttpClientName, c => c.Timeout = TimeSpan.FromMinutes(2));
 builder.Services.AddHttpClient("alerts", c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHostedService<TftpServer>();
 
@@ -218,6 +220,7 @@ app.UseStaticFiles(new StaticFileOptions
         ctx.Context.Response.Headers.CacheControl = ctx.Context.Request.Query.ContainsKey("v") ? "public,max-age=31536000,immutable" : "no-cache";
     },
 });
+app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
@@ -252,6 +255,8 @@ app.MapAgentEndpoints();
 app.MapBootEndpoints();
 app.MapScriptEndpoints();
 app.MapLive();
+app.MapDevices();
+app.MapTunnels();
 
 // the icons of the programs of the store (kept in the data volume by their SHA-256)
 app.MapGet("/store/icons/{sha}", (string sha, WingetCatalog catalog, CurrentUser me) =>

@@ -10,7 +10,7 @@ namespace MatHub.Services.Devices;
 public sealed record SessionRow(long ClientId, string ClientName, DeviceKind Kind, bool Host, SessionInfo Session)
 {
     /// <summary>The name without the domain: what people read.</summary>
-    public string Name => Session.User[(Session.User.LastIndexOf('\\') + 1)..];
+    public string Name => DeviceSessions.ShortName(Session.User);
 
     public bool Active => Session.State == SessionStates.Active;
 
@@ -116,6 +116,12 @@ public static class DeviceSessions
             Agent.AgentLine.Wake([clientId]);
         }
 
-        return Outcome<string>.Success(Localization.Text.T("Sessions.Did." + action, who is null ? client.Name : who[(who.LastIndexOf('\\') + 1)..]));
+        return Outcome<string>.Success(Localization.Text.T("Sessions.Did." + action, who is null ? client.Name : ShortName(who)));
     }
+
+    /// <summary>The name without the domain.</summary>
+    public static string ShortName(string user) => user[(user.LastIndexOf('\\') + 1)..];
 }
+
+/// <param name="Single">The sessions of one device: without the column of the device.</param>
+public sealed record SessionTable(IReadOnlyList<SessionRow> Rows, string Zone, bool Single);

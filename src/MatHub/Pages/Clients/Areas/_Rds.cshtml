@@ -1,0 +1,56 @@
+@model MatHub.Pages.Clients.AreaView
+@{
+    var r = Model.Get<RdsState>();
+    var id = Model.Id;
+    var manage = Model.Actor.Can(MatHub.Services.Access.Permission.DevicesRoles);
+}
+@if (r.Host && r.DaysLeft is >= 0 and <= 60 && (r.Licences ?? []).Count == 0 && r.Mode is null or 5)
+{
+    <div class="mat-alert mat-alert--warning mh-mb" role="status">@Ui.Icon("clock")<div class="mat-alert__body"><strong class="mat-alert__title">@L["Rds.Grace", r.DaysLeft ?? 0]</strong><p>@L["Rds.Grace.Text"]</p></div></div>
+}
+<div class="mat-cols">
+    <div class="mat-col-12 mat-col-lg-6">
+        @if (r.Host)
+        {
+            <section class="mat-card" aria-labelledby="logon-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="logon-title">@Ui.Icon("login")@L["Rds.Logons"]</h2><span class="mat-pill mat-pill--@(r.Allowed ? "ok" : "warn") mh-head-end">@L[r.Allowed ? "Rds.Allowed" : "Rds.Drained"]</span></div>
+                <div class="mat-card__body mat-form">
+                    <p class="mh-muted">@L[r.Allowed ? "Rds.Allowed.Text" : "Rds.Drained.Text"]</p>
+                    <div class="mat-btn-row mat-btn-row--plain">
+                        @if (r.Allowed) { <mh-act client="@id" act="rds/drain" icon="pause" label="@L["Rds.Drain"]" text /> }
+                        else { <mh-act client="@id" act="rds/allow" icon="play" label="@L["Rds.Allow"]" kind="primary" text /> }
+                        <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/clients/@id/sessions">@Ui.Icon("users")<span>@L["Sessions.Title"]</span></a>
+                    </div>
+                </div>
+            </section>
+        }
+        @if (r.Licensing)
+        {
+            <section class="mat-card mat-card--flush" aria-labelledby="licence-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="licence-title">@Ui.Icon("tag")@L["Rds.Licences"]</h2></div>
+                <div class="mat-card__body"><ul class="mat-itemlist mat-itemlist--lines-inset">
+                    @foreach (var l in r.Licences ?? [])
+                    {
+                        <li class="mat-item"><div class="mat-item__main"><span class="mat-item__body"><span class="mat-item__title">@l.Name</span><span class="mat-item__text">@L[l.PerUser ? "Rds.PerUser" : "Rds.PerDevice"]</span></span><span class="mat-item__end"><span class="mat-pill mat-pill--@(l.Used >= l.Total ? "error" : l.Used * 10 >= l.Total * 9 ? "warn" : "ok")">@L["Rds.Used", l.Used, l.Total]</span></span></div></li>
+                    }
+                    @if ((r.Licences ?? []).Count == 0) { <li class="mat-item"><div class="mat-item__main mh-muted">@L["Rds.NoLicences"]</div></li> }
+                </ul></div>
+            </section>
+        }
+    </div>
+    @if (r.Broker)
+    {
+        <div class="mat-col-12 mat-col-lg-6">
+            <section class="mat-card mat-card--flush" aria-labelledby="collections-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="collections-title">@Ui.Icon("layers")@L["Rds.Collections"]</h2>@if (manage) { <a class="mat-btn mat-btn--secondary mat-btn--sm mh-head-end" href="/clients/@id/do/rds/collection-create">@Ui.Icon("plus")<span>@L["Rds.Collection.New"]</span></a> }</div>
+                <div class="mat-card__body"><ul class="mat-itemlist mat-itemlist--lines-inset">
+                    @foreach (var c in r.Collections ?? [])
+                    {
+                        <li class="mat-item"><div class="mat-item__main"><span class="mat-item__body"><span class="mat-item__title">@c.Name</span><span class="mat-item__text">@string.Join(", ", c.Hosts ?? [])</span>@if (c.Apps is { Count: > 0 }) { <span class="mat-item__text">@L["Rds.Apps", string.Join(", ", c.Apps)]</span> }</span></div></li>
+                    }
+                    @if ((r.Collections ?? []).Count == 0) { <li class="mat-item"><div class="mat-item__main mh-muted">@L["Rds.NoCollections"]</div></li> }
+                </ul></div>
+            </section>
+        </div>
+    }
+</div>

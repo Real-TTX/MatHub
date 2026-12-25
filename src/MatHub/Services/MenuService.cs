@@ -23,6 +23,13 @@ public sealed class MenuModel
 
     /// <summary>Clients with a critical finding.</summary>
     public int Critical { get; init; }
+
+    /// <summary>The group Operation: each only when the person may see it and a device has it.</summary>
+    public bool Sessions { get; init; }
+
+    public bool Docker { get; init; }
+
+    public bool HyperV { get; init; }
 }
 
 /// <summary>One menu of the switcher at the foot of the menu.</summary>
@@ -87,6 +94,9 @@ public sealed class MenuService(AppDbContext db, CurrentUser me)
                     && db.ClientPatches.Any(x => x.PatchId == p.Id && x.State != PatchState.Installed && clients.Any(c => c.Id == x.ClientId)))
                 : 0,
             Critical = actor.Can(Permission.ComplianceView) ? await clients.CountAsync(c => c.Status == ClientStatus.Active && c.WorstFinding == RuleSeverity.Critical) : 0,
+            Sessions = actor.Can(Permission.DevicesSessions) && await clients.AnyAsync(c => c.Status == ClientStatus.Active && c.Capabilities != null),
+            Docker = actor.Can(Permission.DevicesDocker) && await clients.AnyAsync(c => c.Status == ClientStatus.Active && c.HasDocker),
+            HyperV = actor.Can(Permission.DevicesHyperV) && await clients.AnyAsync(c => c.Status == ClientStatus.Active && c.HasHyperV),
         };
         return _model;
     }

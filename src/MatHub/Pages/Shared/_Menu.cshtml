@@ -3,7 +3,8 @@
 @using MatHub.Services.Access
 @*
     The menus (SHELL-01 .. SHELL-19): one panel per menu of the switcher at the foot (SHELL-15), the one of the page shown.
-    - hub:      Run (the main action), overview, reports; devices (clients, groups, enrollment); software (packages, store, updates, licences, kiosk);
+    - hub:      Run (the main action), overview, reports; devices (clients, groups, enrollment); operation
+                (sessions, Docker, Hyper-V: only what a device has); software (packages, store, updates, licences, kiosk);
                 security (updates of Windows, compliance); automation (scripts, sequences, secrets, jobs); rollout
     - settings: profile, password, two-factor sign-in, my data
     - admin:    users, roles, connections, activity, system (administrators only)
@@ -51,6 +52,23 @@
         @if (Me.Can(Permission.ClientsEnroll))
         {
             <li><a class="@Cls(Under("/enrollment"))" href="/enrollment" aria-current="@Cur(Under("/enrollment"))">@Ui.Icon("key")<span>@L["Enrollment.Title"]</span></a></li>
+        }
+
+        @if (m.Sessions || m.Docker || m.HyperV)
+        {
+            <li class="mat-nav__group" role="presentation">@L["Shell.Group.Operation"]</li>
+            @if (m.Sessions)
+            {
+                <li><a class="@Cls(Under("/sessions"))" href="/sessions" aria-current="@Cur(Under("/sessions"))">@Ui.Icon("users")<span>@L["Sessions.Title"]</span></a></li>
+            }
+            @if (m.Docker)
+            {
+                <li><a class="@Cls(Under("/docker"))" href="/docker" aria-current="@Cur(Under("/docker"))">@Ui.Icon("whale")<span>@L["Device.Area.docker"]</span></a></li>
+            }
+            @if (m.HyperV)
+            {
+                <li><a class="@Cls(Under("/hyperv"))" href="/hyperv" aria-current="@Cur(Under("/hyperv"))">@Ui.Icon("server")<span>@L["Device.Area.hyperv"]</span></a></li>
+            }
         }
 
         @if (Me.Can(Permission.PackagesView))

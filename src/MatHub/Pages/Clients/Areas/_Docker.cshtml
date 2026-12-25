@@ -1,0 +1,132 @@
+@model MatHub.Pages.Clients.AreaView
+@{
+    var d = Model.Get<DockerState>();
+    var id = Model.Id;
+    var containers = d.Containers ?? [];
+    var images = d.Images ?? [];
+    var own = d.Own ?? [];
+    // a stack MatHub keeps that has no container right now stands there too
+    var stopped = own.Where(o => containers.All(c => c.Stack != o)).ToList();
+    var unused = images.Count(i => !i.Used);
+    string Tone(DockerContainer c) => c.Running ? (c.Status.Contains("unhealthy", StringComparison.OrdinalIgnoreCase) ? "error" : "ok") : c.State is "restarting" or "dead" ? "error" : "plain";
+}
+<div class="mh-part-bar">
+    <span class="mh-muted">@L["Docker.Head", d.Version, d.Platform == "windows" ? "Windows" : "Linux"]</span>
+    <span class="mh-part-bar__space"></span>
+    <a class="mat-btn mat-btn--primary mat-btn--sm" href="/clients/@id/do/docker/stack-save">@Ui.Icon("plus")<span>@L["Docker.Stack.New"]</span></a>
+    <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/clients/@id/do/docker/pull" data-modal>@Ui.Icon("download")<span>@L["Docker.Pull"]</span></a>
+    <button type="button" class="mat-btn mat-btn--ghost mat-btn--sm mat-btn--icon" data-part-again aria-label="@L["Live.Reload"]" data-tip="@L["Live.Reload"]">@Ui.Icon("refresh")</button>
+</div>
+<mh-stats label="Docker">
+    <mh-stat icon="whale" label="@L["Docker.Containers"]" value="@containers.Count.ToString()" hint="@L["Docker.Running", containers.Count(c => c.Running)]" />
+    <mh-stat icon="layers" label="@L["Docker.Images"]" value="@images.Count.ToString()" hint="@L["Docker.Unused", unused]" />
+    <mh-stat icon="hard-drive" label="@L["Docker.Volumes"]" value="@d.Volumes.ToString()" />
+</mh-stats>
+<div data-part="/clients/@id/docker/updates" data-part-quiet></div>
+@if (containers.Count == 0 && stopped.Count == 0)
+{
+    <partial name="_Empty" model="@(new EmptyStateModel("whale", L["Docker.Empty"].Value, L["Docker.Empty.Text"].Value, true, $"/clients/{id}/do/docker/stack-save", L["Docker.Stack.New"].Value))" />
+}
+@foreach (var stack in d.Stacks)
+{
+    var name = stack.Key;
+    var all = stack.All(c => c.Running);
+    <section class="mat-card mat-card--flush mh-stack-card" aria-label="@(name.Length == 0 ? L["Docker.Single"].Value : name)">
+        <div class="mat-card__head">
+            <h2 class="mat-card__title">@Ui.Icon(name.Length == 0 ? "box" : "layers")@(name.Length == 0 ? L["Docker.Single"].Value : name)</h2>
+            <span class="mat-pill mat-pill--@(all ? "ok" : stack.Any(c => c.Running) ? "warn" : "plain")">@L["Docker.RunningOf", stack.Count(c => c.Running), stack.Count()]</span>
+            @if (name.Length > 0)
+            {
+                <span class="mh-acts mh-head-end">
+                    @if (all)
+                    {
+                        <mh-act client="@id" act="docker/stack-stop" val-name="@name" icon="pause" label="@L["Docker.Stop"]" ask="@L["Docker.Stack.Stop.Ask", name]" />
+                    }
+                    else
+                    {
+                        <mh-act client="@id" act="docker/stack-start" val-name="@name" icon="play" label="@L["Docker.Start"]" />
+                    }
+                    <mh-act client="@id" act="docker/stack-update" val-name="@name" icon="refresh" label="@L["Docker.Stack.Update"]" ask="@L["Docker.Stack.Update.Ask", name]" />
+                    @if (own.Contains(name))
+                    {
+                        <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/clients/@id/do/docker/stack-save?name=@Uri.EscapeDataString(name)" aria-label="@L["Common.Edit"]" data-tip="@L["Common.Edit"]">@Ui.Icon("edit")</a>
+                    }
+                    <mh-act client="@id" act="docker/stack-remove" val-name="@name" icon="trash" label="@L["Common.Delete"]" ask="@L["Docker.Stack.Remove.Ask", name]" danger />
+                </span>
+            }
+        </div>
+        <div class="mat-card__body">
+            <mh-table caption="@(name.Length == 0 ? L["Docker.Single"].Value : name)">
+                <thead><tr><th scope="col">@L["Docker.Container"]</th><th scope="col">@L["Docker.Image"]</th><th scope="col" class="mat-hide-sm">@L["Docker.Port"]</th><th scope="col" class="mat-num mat-hide-sm">CPU</th><th scope="col" class="mat-num mat-hide-sm">RAM</th><th scope="col">@L["Common.Status"]</th><th scope="col"><span class="mat-sr-only">@L["Device.Actions"]</span></th></tr></thead>
+                <tbody>
+                    @foreach (var c in stack)
+                    {
+                        <tr>
+                            <td data-label="@L["Docker.Container"]" class="mat-table__primary">@c.Name</td>
+                            <td data-label="@L["Docker.Image"]" class="mat-mono mh-wrap" data-image="@c.Image">@c.Image</td>
+                            <td data-label="@L["Docker.Port"]" class="mat-mono mat-hide-sm">@(c.Ports is { Count: > 0 } ? string.Join(", ", c.Ports) : "–")</td>
+                            <td data-label="CPU" class="mat-num mat-hide-sm">@(c.Cpu ?? "–")</td>
+                            <td data-label="RAM" class="mat-num mat-hide-sm">@(c.Memory ?? "–")</td>
+                            <td data-label="@L["Common.Status"]"><span class="mat-pill mat-pill--@Tone(c)" title="@c.Status">@L["Docker.State." + c.State]</span></td>
+                            <td class="mh-acts-cell"><span class="mh-acts">
+                                @if (c.Running)
+                                {
+                                    <mh-act client="@id" act="docker/restart" val-name="@c.Name" val-id="@c.Id" icon="refresh" label="@L["Docker.Restart"]" />
+                                    <mh-act client="@id" act="docker/stop" val-name="@c.Name" val-id="@c.Id" icon="pause" label="@L["Docker.Stop"]" ask="@L["Docker.Stop.Ask", c.Name]" />
+                                }
+                                else
+                                {
+                                    <mh-act client="@id" act="docker/start" val-name="@c.Name" val-id="@c.Id" icon="play" label="@L["Docker.Start"]" />
+                                }
+                                <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/clients/@id/docker/logs?container=@Uri.EscapeDataString(c.Id)&amp;name=@Uri.EscapeDataString(c.Name)" aria-label="@L["Docker.Logs"]" data-tip="@L["Docker.Logs"]" data-modal="lg">@Ui.Icon("file-text")</a>
+                                @if (!c.Running || name.Length == 0)
+                                {
+                                    <mh-act client="@id" act="docker/remove" val-name="@c.Name" val-id="@c.Id" icon="trash" label="@L["Common.Delete"]" ask="@L["Docker.Remove.Ask", c.Name]" danger />
+                                }
+                            </span></td>
+                        </tr>
+                    }
+                </tbody>
+            </mh-table>
+        </div>
+    </section>
+}
+@foreach (var name in stopped)
+{
+    <section class="mat-card mat-card--flush mh-stack-card" aria-label="@name">
+        <div class="mat-card__head">
+            <h2 class="mat-card__title">@Ui.Icon("layers")@name</h2><span class="mat-pill mat-pill--plain">@L["Docker.NotRunning"]</span>
+            <span class="mh-acts mh-head-end">
+                <mh-act client="@id" act="docker/stack-start" val-name="@name" icon="play" label="@L["Docker.Start"]" />
+                <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/clients/@id/do/docker/stack-save?name=@Uri.EscapeDataString(name)" aria-label="@L["Common.Edit"]" data-tip="@L["Common.Edit"]">@Ui.Icon("edit")</a>
+                <mh-act client="@id" act="docker/stack-remove" val-name="@name" icon="trash" label="@L["Common.Delete"]" ask="@L["Docker.Stack.Remove.Ask", name]" danger />
+            </span>
+        </div>
+    </section>
+}
+@if (images.Count > 0)
+{
+    <details class="mat-card mat-card--flush mh-stack-card">
+        <summary class="mat-card__head"><h2 class="mat-card__title">@Ui.Icon("box")@L["Docker.Images"]</h2></summary>
+        <div class="mat-card__body">
+            <mh-table caption="@L["Docker.Images"]">
+                <thead><tr><th scope="col">@L["Docker.Image"]</th><th scope="col" class="mat-num">@L["Docker.Size"]</th><th scope="col">@L["Common.Status"]</th><th scope="col"><span class="mat-sr-only">@L["Device.Actions"]</span></th></tr></thead>
+                <tbody>
+                    @foreach (var i in images)
+                    {
+                        <tr>
+                            <td data-label="@L["Docker.Image"]" class="mat-mono mh-wrap">@i.Name</td>
+                            <td data-label="@L["Docker.Size"]" class="mat-num">@i.Size</td>
+                            <td data-label="@L["Common.Status"]"><span class="mat-pill mat-pill--@(i.Used ? "ok" : "plain")">@L[i.Used ? "Docker.Image.Used" : "Docker.Image.Unused"]</span></td>
+                            <td class="mh-acts-cell">@if (!i.Used) { <span class="mh-acts"><mh-act client="@id" act="docker/image-remove" val-name="@i.Name" val-id="@i.Id" icon="trash" label="@L["Common.Delete"]" ask="@L["Docker.Image.Remove.Ask", i.Name]" danger /></span> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </mh-table>
+            @if (unused > 0)
+            {
+                <div class="mh-card-foot"><mh-act client="@id" act="docker/prune" icon="broom" label="@L["Docker.Prune"]" ask="@L["Docker.Prune.Ask"]" text /></div>
+            }
+        </div>
+    </details>
+}

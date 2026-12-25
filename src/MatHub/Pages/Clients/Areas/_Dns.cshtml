@@ -1,0 +1,30 @@
+@model MatHub.Pages.Clients.AreaView
+@{
+    var d = Model.Get<DnsState>();
+    var id = Model.Id;
+}
+<form method="get" action="/clients/@id/dns" class="mh-part-bar">
+    <select class="mat-select mh-part-select" name="zone" aria-label="@L["Dns.Zone"]" data-part-submit>
+        @foreach (var z in d.Zones ?? []) { <option value="@z.Name" selected="@(z.Name == d.Zone)">@z.Name</option> }
+    </select>
+    <div class="mat-input-icon mh-part-search">@Ui.Icon("search")<input class="mat-input" type="search" name="search" value="@Model.Value("search")" placeholder="@L["Common.Search"]" aria-label="@L["Common.Search"]" /></div>
+    <span class="mh-part-bar__space"></span>
+    @if (!string.IsNullOrEmpty(d.Zone)) { <a class="mat-btn mat-btn--primary mat-btn--sm" href="/clients/@id/do/dns/add?zone=@Uri.EscapeDataString(d.Zone)" data-modal>@Ui.Icon("plus")<span>@L["Dns.New"]</span></a> }
+</form>
+<mh-table caption="@L["Dns.Records"]">
+    <thead><tr><th scope="col">@L["Common.Name"]</th><th scope="col">@L["Device.Field.type"]</th><th scope="col">@L["Device.Field.value"]</th><th scope="col" class="mat-num mat-hide-sm">TTL</th><th scope="col"><span class="mat-sr-only">@L["Device.Actions"]</span></th></tr></thead>
+    <tbody>
+        @foreach (var r in d.Records ?? [])
+        {
+            <tr>
+                <td data-label="@L["Common.Name"]" class="mat-table__primary mh-wrap">@r.Name</td>
+                <td data-label="@L["Device.Field.type"]"><span class="mat-pill mat-pill--plain">@r.Type</span></td>
+                <td data-label="@L["Device.Field.value"]" class="mat-mono mh-wrap">@r.Value</td>
+                <td data-label="TTL" class="mat-num mat-hide-sm">@r.Ttl</td>
+                <td class="mh-acts-cell">@if (DnsRecord.Types.Contains(r.Type)) { <span class="mh-acts"><mh-act client="@id" act="dns/remove" val-name="@r.Name" val-zone="@d.Zone" val-type="@r.Type" val-value="@r.Value" icon="trash" label="@L["Common.Delete"]" ask="@L["Dns.Remove.Ask", r.Name, r.Type, r.Value]" danger /></span> }</td>
+            </tr>
+        }
+    </tbody>
+</mh-table>
+@if ((d.Records ?? []).Count == 0) { <p class="mat-empty">@L["Clients.Lists.None"]</p> }
+@if (d.More) { <p class="mat-hint">@L["Dns.More"]</p> }

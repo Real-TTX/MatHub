@@ -43,11 +43,11 @@ public sealed class MatHubPlatform(InstanceService instance, AgentFiles agent, I
 
         // what MatHub adds to the home screen of a shell (Mattiverse)
         o.Launcher("hub", "MatHub", "/img/logo/mathub-mark.svg", "/");
-        o.QuickAction("hub", T("Clients", "Clients"), "monitor", url: "/clients");
+        o.QuickAction("hub", T("Geräte", "Devices"), "monitor", url: "/clients");
         o.QuickAction("hub", T("Updates", "Updates"), "refresh", url: "/updates");
         o.QuickAction("hub", T("Aufträge", "Jobs"), "activity", url: "/jobs");
         o.QuickAction("hub", T("Rollout", "Rollout"), "server", url: "/rollout");
-        o.Widget(new MatWidget("clients", T("Clients", "Clients"), MatWidgetKinds.Tiles, "medium")
+        o.Widget(new MatWidget("clients", T("Geräte", "Devices"), MatWidgetKinds.Tiles, "medium")
         {
             Items = ["clients", "online", "updates"],
             Icon = "monitor",
@@ -70,10 +70,10 @@ public sealed class MatHubPlatform(InstanceService instance, AgentFiles agent, I
             MatSection.Form(T("Agenten", "Agents"), "agentPollSeconds", "inventoryHours", "jobDays"),
             MatSection.Form(T("Netzwerk-Boot", "Network boot"), "bootUrl"));
 
-        o.Tile("clients", T("Clients", "Clients"), icon: "monitor");
+        o.Tile("clients", T("Geräte", "Devices"), icon: "monitor");
         o.Tile("online", T("Online", "Online"), icon: "check-circle");
         o.Tile("pending", T("Warten auf Freigabe", "Waiting for approval"), icon: "clock");
-        o.Tile("updates", T("Clients mit Updates", "Clients with updates"), icon: "refresh");
+        o.Tile("updates", T("Geräte mit Updates", "Devices with updates"), icon: "refresh");
         o.Tile("openRuns", T("Offene Ausführungen", "Open runs"), icon: "play");
         o.Tile("failedRuns", T("Fehlgeschlagen (24 h)", "Failed (24 h)"), icon: "alert");
         o.Tile("scripts", T("Skripte", "Scripts"), icon: "terminal");
@@ -109,7 +109,7 @@ public sealed class MatHubPlatform(InstanceService instance, AgentFiles agent, I
         });
 
         o.LinkAction("openApp", T("Öffnen", "Open"), "external", "/");
-        o.LinkAction("openClients", T("Clients", "Clients"), "monitor", "/clients");
+        o.LinkAction("openClients", T("Geräte", "Devices"), "monitor", "/clients");
         o.LinkAction("openUpdates", T("Updates", "Updates"), "refresh", "/updates");
         o.LinkAction("openJobs", T("Aufträge", "Jobs"), "activity", "/jobs");
         o.LinkAction("openUsers", T("Benutzer", "Users"), "users", "/Admin/Users");

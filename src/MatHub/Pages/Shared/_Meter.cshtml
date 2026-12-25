@@ -1,0 +1,3 @@
+@model (int Percent, string Label)
+@* How full something is: a bar that turns to a warning from 80 and to the colour of an error from 90 percent. *@
+<div class="mat-meter mat-meter--sm" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Model.Percent" aria-label="@Model.Label"><div class="mat-meter__fill" data-value="@Model.Percent" data-tone="@(Model.Percent >= 90 ? "error" : Model.Percent >= 80 ? "warn" : null)"></div></div>

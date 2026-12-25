@@ -1,0 +1,20 @@
+@page "/devices/message"
+@model MatHub.Pages.Devices.MessageModel
+@{
+    ViewData["Title"] = L["Sessions.Message.To", Model.To].Value;
+    ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, "/clients"), (L["Sessions.Message"].Value, null) };
+    ViewData["Width"] = "narrow";
+}
+<form method="post" class="mat-form" novalidate data-modal-content>
+    <partial name="_FormSummary" model="ViewData.ModelState" />
+    @foreach (var t in Model.Targets) { <input type="hidden" name="client" value="@t.Id" /> }
+    <input type="hidden" name="Session" value="@Model.Session" />
+    <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+    <div class="mat-card"><div class="mat-card__body mat-form">
+        <mh-field name="Message" kind="textarea" label="@L["Sessions.Message"]" value="@Model.Message" required maxlength="1000" rows="4" autofocus hint="@L["Sessions.Message.Hint"]" />
+    </div></div>
+    <mh-buttons save="@L["Sessions.Send"]" save-icon="message-square" back="@Model.ReturnUrl" />
+</form>
+@section Scripts {
+    <script type="module" src="~/js/device.js" asp-append-version="true"></script>
+}

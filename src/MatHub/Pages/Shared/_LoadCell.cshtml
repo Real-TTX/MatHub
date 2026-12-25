@@ -1,0 +1,10 @@
+@model (int? Percent, string Label)
+@* How busy a device is, in a cell of a list: the number and its bar. *@
+@if (Model.Percent is { } p)
+{
+    <span class="mh-loadbar"><span>@p %</span><partial name="_Meter" model="@((p, Model.Label))" /></span>
+}
+else
+{
+    <span class="mh-muted">–</span>
+}

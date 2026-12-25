@@ -1,9 +1,15 @@
 @model (MatHub.Services.Clients.ClientPreview Preview, string Zone)
 @using MatHub.Services.Access
+@using MatHub.Protocol
 @{
     var c = Model.Preview.Detail.Client;
     var findings = Model.Preview.Findings;
-    var canRun = c.Status == ClientStatus.Active && (Me.Can(Permission.ScriptsRun) || Me.Can(Permission.PackagesDeploy));
+    var active = c.Status == ClientStatus.Active;
+    var canRun = active && (Me.Can(Permission.ScriptsRun) || Me.Can(Permission.PackagesDeploy));
+    var online = active && Model.Preview.Detail.Online;
+    var can = DeviceState.CapabilitiesOf(c);
+    var at = online ? DeviceState.SessionsOf(c.Sessions).FirstOrDefault(s => s.Console && s.State == SessionStates.Active) : null;
+    var areas = active ? DeviceAreas.Of(c, Me.Actor).Where(a => a.Tab).ToList() : [];
 }
 <header class="mat-split__head">
     <h2 class="mat-split__title">@c.Name</h2>
@@ -12,12 +18,33 @@
 </header>
 <div class="mat-split__body">
     <div class="mh-client-head"><partial name="_ClientFlags" model="Model.Preview.Detail" /></div>
-    @if (canRun || Model.Preview.Remote is not null)
+    @if (active)
     {
-        <div class="mat-btn-row mat-btn-row--plain mh-mb">
+        <div class="mh-actions6 mh-mb">
+            @if (at is not null && Me.Can(Permission.DevicesConnect))
+            {
+                <a class="mat-btn mat-btn--primary mat-btn--sm" href="/clients/@c.Id/help?session=@at.Id" data-modal>@Ui.Icon("eye")<span>@L["Device.Help"]</span></a>
+            }
+            @if (online && can?.RemoteDesktopHost == true && Me.Can(Permission.DevicesConnect))
+            {
+                <a class="mat-btn mat-btn--@(at is null ? "primary" : "secondary") mat-btn--sm" href="/clients/@c.Id/connect" data-modal>@Ui.Icon("monitor")<span>@L["Device.Remote"]</span></a>
+            }
+            @if (online && c.SessionCount > 0 && Me.Can(Permission.DevicesSessions))
+            {
+                <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/devices/message?client=@c.Id" data-modal>@Ui.Icon("message-square")<span>@L["Sessions.Message"]</span></a>
+            }
             @if (canRun)
             {
                 <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/jobs/new?client=@c.Id">@Ui.Icon("play")<span>@L["Clients.Run"]</span></a>
+            }
+            @if (online && Me.Can(Permission.DevicesPower))
+            {
+                <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/devices/power?action=restart&amp;client=@c.Id" data-modal>@Ui.Icon("refresh")<span>@L["Power.Restart"]</span></a>
+                <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/devices/power?action=shutdown&amp;client=@c.Id" data-modal>@Ui.Icon("power")<span>@L["Power.Shutdown"]</span></a>
+            }
+            else if (!online && c.MacAddresses is not null && Me.Can(Permission.DevicesPower))
+            {
+                <mh-act url="@($"/live/devices/{c.Id}/power/wake")" icon="sun" label="@L["Power.Wake"]" text />
             }
             @if (Model.Preview.Remote is { } remote)
             {
@@ -25,9 +52,22 @@
             }
             @if (Model.Preview.Live && Me.Can(Permission.ClientsRemote))
             {
-                <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/clients/@c.Id/live">@Ui.Icon("terminal")<span>@L["Live.Title"]</span></a>
+                <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/clients/@c.Id/live?view=console">@Ui.Icon("terminal")<span>PowerShell</span></a>
             }
         </div>
+    }
+    @if (active && (areas.Count > 0 || c.SessionCount > 0))
+    {
+        <ul class="mat-itemlist mat-itemlist--inset mh-mb">
+            @if (online && Me.Can(Permission.DevicesSessions))
+            {
+                <li class="mat-item"><a class="mat-item__main" href="/clients/@c.Id/sessions"><span class="mat-item__lead">@Ui.Icon("users")</span><span class="mat-item__body"><span class="mat-item__title">@L["Sessions.Title"]</span></span><span class="mat-item__end">@c.SessionCount</span><span class="mat-item__chevron">@Ui.Icon("chevron-right")</span></a></li>
+            }
+            @foreach (var a in areas)
+            {
+                <li class="mat-item"><a class="mat-item__main" href="/clients/@c.Id/@a.Key"><span class="mat-item__lead">@Ui.Icon(a.Icon)</span><span class="mat-item__body"><span class="mat-item__title">@L[a.Key == "features" && c.Kind == DeviceKind.Pc ? "Device.Area.features.pc" : a.Title]</span></span><span class="mat-item__end">@DeviceHints.StateOf(a, c, can)</span><span class="mat-item__chevron">@Ui.Icon("chevron-right")</span></a></li>
+            }
+        </ul>
     }
     @if (findings.Count > 0)
     {

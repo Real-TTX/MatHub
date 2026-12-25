@@ -38,6 +38,11 @@ public sealed record HubSettings(bool RegistrationOpen, string? PublicUrl, int A
     public bool AlertFailedJobs { get; init; }
 
     public string? RemoteUrl { get; init; }
+
+    /// <summary>The MatGate that shows remote desktops; its key is only known to be there.</summary>
+    public string? GateUrl { get; init; }
+
+    public bool GateKeySet { get; init; }
 }
 
 /// <summary>What to change of the settings; a <c>null</c> leaves a value as it is, an empty address clears it.</summary>
@@ -55,6 +60,12 @@ public sealed record HubSettingsChange(bool? RegistrationOpen = null, string? Pu
 
     /// <summary>The address of the remote control with <c>{name}</c>, <c>{ip}</c>, <c>{serial}</c>.</summary>
     public string? RemoteUrl { get; init; }
+
+    /// <summary>MatGate; empty takes its key away too.</summary>
+    public string? GateUrl { get; init; }
+
+    /// <summary>A new key; empty leaves the one that is there.</summary>
+    public string? GateKey { get; init; }
 }
 
 /// <summary>What the housekeeping removed.</summary>
@@ -65,7 +76,7 @@ public sealed record CleanUpResult(int Sessions, int Jobs, int LostRuns, int Rol
 /// the platform contract (<c>Platform/MatHubPlatform</c>) and the background housekeeping go through it. A broker such as Mattiverse may set the public address
 /// (<c>MAT_PUBLIC_URL</c>): then it wins and the stored value stays as it is (it comes back when the variable goes).
 /// </summary>
-public sealed class InstanceService(AppDbContext db, AccountService accounts, MatPlatformSettings platform, IConfiguration configuration)
+public sealed class InstanceService(AppDbContext db, AccountService accounts, MatPlatformSettings platform, IConfiguration configuration, Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection)
 {
     /// <summary>The public address in force: <c>MAT_PUBLIC_URL</c>, else the stored one; null = the address of the request.</summary>
     public static string? PublicUrlOf(SystemSetting s, MatPlatformSettings platform) => platform.AppPublicUrl ?? NormalizePublicUrl(s.PublicUrl);
@@ -143,6 +154,7 @@ public sealed class InstanceService(AppDbContext db, AccountService accounts, Ma
             platform.AppPublicUrl is not null)
         {
             PatchScanHours = s.PatchScanHours, RequireTwoFactor = s.RequireTwoFactor, AlertRecipients = s.AlertRecipients, AlertWebhook = s.AlertWebhook, AlertFailedJobs = s.AlertFailedJobs, RemoteUrl = s.RemoteUrl,
+            GateUrl = s.GateUrl, GateKeySet = s.GateKeyProtected is not null,
         };
     }
 
@@ -194,6 +206,11 @@ public sealed class InstanceService(AppDbContext db, AccountService accounts, Ma
             return ("RemoteUrl", Localization.Text.T("System.PublicUrl.Invalid"));
         }
 
+        if (!string.IsNullOrWhiteSpace(change.GateUrl) && !IsPublicUrl(change.GateUrl.Trim()))
+        {
+            return ("GateUrl", Localization.Text.T("System.PublicUrl.Invalid"));
+        }
+
         if (!string.IsNullOrWhiteSpace(change.AlertRecipients) && Reports.ReportService.Addresses(change.AlertRecipients).Count == 0)
         {
             return ("AlertRecipients", Localization.Text.T("Account.Email.Invalid"));
@@ -211,6 +228,12 @@ public sealed class InstanceService(AppDbContext db, AccountService accounts, Ma
         s.AlertRecipients = change.AlertRecipients is null ? s.AlertRecipients : string.Join(", ", Reports.ReportService.Addresses(change.AlertRecipients));
         s.AlertWebhook = change.AlertWebhook is null ? s.AlertWebhook : NullIfEmpty(change.AlertWebhook);
         s.RemoteUrl = change.RemoteUrl is null ? s.RemoteUrl : NullIfEmpty(change.RemoteUrl);
+        if (change.GateUrl is not null)
+        {
+            s.GateUrl = NormalizePublicUrl(change.GateUrl);
+            s.GateKeyProtected = s.GateUrl is null ? null : string.IsNullOrWhiteSpace(change.GateKey) ? s.GateKeyProtected : Devices.ConnectService.Protect(protection, change.GateKey.Trim());
+        }
+
         if (change.RegistrationOpen is { } open)
         {
             s.RegistrationOpen = open;

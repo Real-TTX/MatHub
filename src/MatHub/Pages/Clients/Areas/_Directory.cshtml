@@ -1,0 +1,48 @@
+@model MatHub.Pages.Clients.AreaView
+@{
+    var d = Model.Get<DirectoryState>();
+    var id = Model.Id;
+    var view = Model.Value("view") ?? "";
+}
+<mh-stats label="@d.Domain">
+    <mh-stat icon="globe" label="@L["Directory.Domain"]" value="@d.Domain" />
+    <mh-stat icon="monitor" label="@L["Directory.Computers"]" value="@d.Computers.ToString()" />
+    <mh-stat icon="lock" label="@L["Directory.Locked"]" value="@d.Locked.ToString()" href="@($"/clients/{id}/directory?view=locked")" tone="@(d.Locked > 0 ? "warn" : "ok")" />
+</mh-stats>
+<form method="get" action="/clients/@id/directory" class="mh-part-bar">
+    <nav class="mat-seg" aria-label="@L["Lists.Filter"]">
+        @foreach (var v in new[] { "", "locked", "disabled" })
+        {
+            <a class="mat-seg__btn" href="/clients/@id/directory@(v.Length == 0 ? "" : "?view=" + v)" aria-current="@(v == view ? "true" : null)" aria-pressed="@(v == view ? "true" : "false")">@L["Directory.View." + (v.Length == 0 ? "all" : v)]</a>
+        }
+    </nav>
+    <div class="mat-input-icon mh-part-search">@Ui.Icon("search")<input class="mat-input" type="search" name="search" value="@Model.Value("search")" placeholder="@L["Directory.Search"]" aria-label="@L["Directory.Search"]" /></div>
+</form>
+@if ((d.Users ?? []).Count == 0)
+{
+    <p class="mat-empty">@L["Clients.Lists.None"]</p>
+}
+else
+{
+    <mh-table caption="@L["Directory.Users"]">
+        <thead><tr><th scope="col">@L["Sessions.User"]</th><th scope="col" class="mat-hide-sm">@L["Directory.Groups"]</th><th scope="col">@L["Common.Status"]</th><th scope="col" class="mat-hide-md">@L["Directory.Last"]</th><th scope="col"><span class="mat-sr-only">@L["Device.Actions"]</span></th></tr></thead>
+        <tbody>
+            @foreach (var u in d.Users!)
+            {
+                <tr>
+                    <td data-label="@L["Sessions.User"]" class="mat-table__primary">@u.Title<span class="mh-subline">@u.Name</span></td>
+                    <td data-label="@L["Directory.Groups"]" class="mat-hide-sm"><span class="mh-pills">@foreach (var g in u.Groups ?? []) { <span class="mat-tag mh-tag-act">@g<mh-act client="@id" act="directory/group-remove" val-name="@u.Name" val-group="@g" icon="x" label="@L["Directory.Group.Remove", g]" ask="@L["Directory.Group.Remove.Ask", u.Title, g]" /></span> }</span></td>
+                    <td data-label="@L["Common.Status"]">@if (u.Locked) { <span class="mat-pill mat-pill--warn">@L["Directory.State.locked"]</span> } else if (!u.On) { <span class="mat-pill mat-pill--plain">@L["Directory.State.disabled"]</span> } else if (u.Expired) { <span class="mat-pill mat-pill--warn">@L["Directory.State.expired"]</span> } else { <span class="mat-pill mat-pill--ok">@L["Directory.State.on"]</span> }</td>
+                    <td data-label="@L["Directory.Last"]" class="mat-hide-md">@Ui.When(u.Last, Model.Zone, L["Common.Never"].Value)</td>
+                    <td class="mh-acts-cell"><span class="mh-acts">
+                        @if (u.Locked) { <mh-act client="@id" act="directory/unlock" val-name="@u.Name" icon="check" label="@L["Directory.Unlock"]" /> }
+                        <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/clients/@id/do/directory/password?name=@Uri.EscapeDataString(u.Name)" data-modal aria-label="@L["Directory.Password"]" data-tip="@L["Directory.Password"]">@Ui.Icon("key")</a>
+                        <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/clients/@id/do/directory/group-add?name=@Uri.EscapeDataString(u.Name)" data-modal aria-label="@L["Directory.Group.Add"]" data-tip="@L["Directory.Group.Add"]">@Ui.Icon("users")</a>
+                        @if (u.On) { <mh-act client="@id" act="directory/disable" val-name="@u.Name" icon="pause" label="@L["Directory.Disable"]" ask="@L["Directory.Disable.Ask", u.Title]" danger /> }
+                        else { <mh-act client="@id" act="directory/enable" val-name="@u.Name" icon="play" label="@L["Directory.Enable"]" /> }
+                    </span></td>
+                </tr>
+            }
+        </tbody>
+    </mh-table>
+}

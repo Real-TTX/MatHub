@@ -1,4 +1,5 @@
 @model MatHub.Pages.IndexModel
+@using MatHub.Services.Devices
 @using MatHub.Services.Access
 @*
     The overview of a signed-in person: the numbers (each a link to its list), the state of the fleet as a ring and its last 30 days as lines, the clients that wait
@@ -11,6 +12,18 @@
     @if (cl is not null)
     {
         <mh-stat icon="monitor" label="@L["Dashboard.Clients"]" value="@cl.Total.ToString()" hint="@L["Dashboard.OnlineOf", cl.Online]" href="/clients" tone="@(cl.Online > 0 ? "ok" : null)" />
+        @if (cl.Active > 0)
+        {
+            <mh-stat icon="alert" label="@L["Dashboard.Hints"]" value="@cl.Hints.ToString()" hint="@L["Dashboard.Hints.Hint"]" href="/clients?state=hint" tone="@(cl.Hints > 0 ? "warn" : "ok")" />
+        }
+        @if (Model.Actor.Can(Permission.DevicesSessions) && cl.Servers > 0)
+        {
+            <mh-stat icon="users" label="@L["Sessions.Title"]" value="@cl.Sessions.ToString()" hint="@L["Dashboard.Servers", cl.Servers]" href="/sessions" />
+        }
+        @if (Model.Actor.Can(Permission.DevicesDocker) && cl.Docker)
+        {
+            <mh-stat icon="whale" label="@L["Docker.Containers"]" value="@cl.Containers.ToString()" hint="@L["Dashboard.Containers.Hint"]" href="/docker" />
+        }
         @if (Model.Actor.Can(Permission.ComplianceView))
         {
             <mh-stat icon="shield" label="@L["Dashboard.Critical"]" value="@cl.Critical.ToString()" hint="@L["Dashboard.WarningHint", cl.Warning]" href="/clients?state=critical" tone="@(cl.Critical > 0 ? "danger" : cl.Active > 0 ? "ok" : null)" />
@@ -105,6 +118,22 @@
 
 <div class="mat-cols">
     <div class="mat-col-12 mat-col-lg-7">
+        @if (Model.ToDo.Count > 0)
+        {
+            <section class="mat-card mat-card--flush" aria-labelledby="todo-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="todo-title">@Ui.Icon("list-checks")@L["Dashboard.ToDo"]</h2><a class="mat-btn mat-btn--ghost mat-btn--sm mh-head-end" href="/clients?state=hint"><span>@L["Dashboard.ToDo.All"]</span>@Ui.Icon("chevron-right")</a></div>
+                <div class="mat-card__body"><ul class="mat-itemlist mat-itemlist--lines-inset">
+                    @foreach (var d in Model.ToDo)
+                    {
+                        <li class="mat-item"><a class="mat-item__main" href="@(DeviceHints.Link(d.Hint, d.Id) ?? $"/clients/{d.Id}")">
+                            <span class="mat-item__lead"><span class="mat-item__tile">@Ui.Icon(d.Kind == DeviceKind.Pc ? "monitor" : "server")</span></span>
+                            <span class="mat-item__body"><span class="mat-item__title">@d.Name</span><span class="mat-item__text">@(d.Roles.Length > 0 ? d.Roles : d.People.Length > 0 ? d.People : Ui.Os(d.OperatingSystem))</span></span>
+                            <span class="mat-item__end"><span class="mat-pill mat-pill--@DeviceHints.Tone(d.Hint)">@L["Device.Hint." + d.Hint]</span></span>
+                        </a></li>
+                    }
+                </ul></div>
+            </section>
+        }
         @if (Model.Pending.Count > 0)
         {
             <section class="mat-card mat-card--flush" aria-labelledby="pending-title">

@@ -162,6 +162,31 @@ public static class AgentEndpoints
             return client is null ? denied! : AgentLine.Answer(client.Id, id, answer) ? Results.NoContent() : Results.NotFound();
         });
 
+        // the agent's side of a tunnel, the program of a help
+        api.Map("/tunnel/{id:guid}", async (Guid id, HttpContext http, IServiceScopeFactory scopes, CancellationToken ct) =>
+        {
+            long clientId;
+            // a tunnel stays open for hours: not with a connection to the database
+            await using (var scope = scopes.CreateAsyncScope())
+            {
+                var (client, denied) = await AuthenticateAsync(http, scope.ServiceProvider.GetRequiredService<AppDbContext>(), ct);
+                if (client is null)
+                {
+                    return denied!;
+                }
+
+                clientId = client.Id;
+            }
+
+            return await Devices.TunnelRelay.AgentAsync(http, clientId, id);
+        });
+
+        api.MapGet("/help/{id:guid}/file", async (Guid id, HttpContext http, AppDbContext db, CancellationToken ct) =>
+        {
+            var (client, denied) = await AuthenticateAsync(http, db, ct);
+            return client is null ? denied! : Devices.ConnectService.ProgramFor(client.Id, id) is { } path ? Results.File(path, "application/octet-stream") : Results.NotFound();
+        });
+
         // the installer of a package, only for an agent that has a run of it (also as the step of a sequence)
         api.MapGet("/installers/{id:long}/file", async (long id, HttpContext http, AppDbContext db, PackageFiles store, CancellationToken ct) =>
         {

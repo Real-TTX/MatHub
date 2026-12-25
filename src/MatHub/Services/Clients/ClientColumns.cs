@@ -5,10 +5,10 @@ public static class ClientColumns
 {
     public static readonly IReadOnlyList<string> All =
     [
-        "os", "build", "user", "assigned", "seen", "findings", "patches", "updates", "address", "domain", "model", "serial", "inventory", "location", "tags", "agent",
+        "who", "cpu", "memory", "hint", "os", "build", "user", "assigned", "seen", "findings", "patches", "updates", "address", "domain", "model", "serial", "inventory", "location", "tags", "agent",
     ];
 
-    public static readonly IReadOnlyList<string> Default = ["os", "user", "seen", "findings", "patches", "updates"];
+    public static readonly IReadOnlyList<string> Default = ["who", "cpu", "memory", "hint"];
 
     /// <summary>The chosen columns in their order; nothing known chosen: the usual ones.</summary>
     public static IReadOnlyList<string> Parse(IEnumerable<string?> values)
