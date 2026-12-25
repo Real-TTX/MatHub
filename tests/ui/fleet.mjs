@@ -2,6 +2,7 @@
 // screenshots; nothing runs on them.   node tests/ui/fleet.mjs http://localhost:4990 mhk_…
 import fs from 'node:fs';
 import path from 'node:path';
+import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 
 const [server, key] = process.argv.slice(2);
@@ -82,12 +83,12 @@ async function run(d, index) {
     if (!wait) { await new Promise(r => setTimeout(r, 1000)); continue; }
     if (wait.poll) poll().catch(() => {});
     for (const request of wait.live || []) {
-      Promise.resolve().then(() => live(d, request)).then(a => a && call('POST', `/api/agent/v1/live/${request.id}`, a)).catch(e => console.error(d.name, request.kind, e.message));
+      Promise.resolve().then(() => live(d, request, headers)).then(a => a && call('POST', `/api/agent/v1/live/${request.id}`, a)).catch(e => console.error(d.name, request.kind, e.message));
     }
   }
 }
 
-async function live(d, { kind, argument }) {
+async function live(d, { kind, argument }, headers) {
   const ok = data => ({ ok: true, data: data === undefined ? null : JSON.stringify(data) });
   if (kind === 'query') {
     const { script } = JSON.parse(argument);
@@ -99,9 +100,28 @@ async function live(d, { kind, argument }) {
   if (kind === 'sessions') return ok(d.sessions);
   if (kind === 'session-programs') return ok([{ name: 'Microsoft Excel', process: 'EXCEL', memory: 420 * MB, count: 1 }, { name: 'Microsoft Edge', process: 'msedge', memory: 1300 * MB, count: 14 }]);
   if (kind === 'load') return ok({ cores: 8, memory: 64 * GB, speed: 1e9, seconds: 30, points: Array.from({ length: 120 }, (_, i) => ({ cpu: Math.round(d.load[0] + 12 * Math.sin(i / 7) + (i * 37 % 9)), memory: Math.round(d.load[1] + 3 * Math.sin(i / 20)), network: Math.max(0, Math.round(d.load[2] * (1 + Math.sin(i / 5)))) })).map(x => ({ ...x, cpu: Math.min(100, Math.max(0, x.cpu)) })) });
-  if (kind === 'tunnel') return tunnel?.(d, JSON.parse(argument));
+  if (kind === 'tunnel') return tunnel(headers, JSON.parse(argument));
   return ok();
 }
-export let tunnel = null;
+
+/** The remote desktop of these devices is whatever listens on FLEET_RDP (host:port). */
+function tunnel(headers, { id }) {
+  const [host, port] = (process.env.FLEET_RDP ?? '').split(':');
+  if (!port) return { ok: false, error: 'no remote desktop here' };
+  return new Promise(done => {
+    const tcp = net.connect(+port, host);
+    tcp.on('error', e => done({ ok: false, error: e.message }));
+    tcp.on('connect', () => {
+      const ws = new WebSocket(`${server.replace(/^http/, 'ws')}/api/agent/v1/tunnel/${id}`, { headers: { 'X-MatHub-Client': headers['X-MatHub-Client'], 'X-MatHub-Key': headers['X-MatHub-Key'] } });
+      ws.binaryType = 'arraybuffer';
+      const early = [];
+      tcp.on('data', b => (ws.readyState === 1 ? ws.send(b) : early.push(b)));
+      ws.onopen = () => early.forEach(b => ws.send(b));
+      ws.onmessage = m => tcp.write(Buffer.from(m.data));
+      ws.onclose = () => { tcp.end(); done({ ok: true, data: null }); };
+      tcp.on('close', () => ws.close());
+    });
+  });
+}
 
 if (server) await Promise.all(fleet.map((d, i) => run(d, i)));

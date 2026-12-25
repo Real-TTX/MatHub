@@ -37,18 +37,12 @@ jobs:
   # The agent on a Windows that is thrown away afterwards, with the server beside it: tests/windows/agent.mjs (by hand only: gh workflow run build.yml --ref <branch> -f windows=true)
   windows-agent:
     if: github.event_name == 'workflow_dispatch' && inputs.windows
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ contains(fromJSON('["devices","docker"]'), matrix.part) && 'windows-2025' || 'windows-latest' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(inputs.part != '' && format('["{0}"]', inputs.part) || '["live","updates","ring","devices","docker"]') }}
-        include:
-          - { part: live, os: windows-latest }
-          - { part: updates, os: windows-latest }
-          - { part: ring, os: windows-latest }
-          - { part: devices, os: windows-2025 }
-          - { part: docker, os: windows-2025 }
     env:
       MATHUB_URL: http://localhost:4917
       MATHUB_OUT: ${{ github.workspace }}\windows-out
