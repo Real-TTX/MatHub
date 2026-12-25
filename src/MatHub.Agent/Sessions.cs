@@ -27,7 +27,7 @@ public static class Sessions
             {
                 try
                 {
-                    Start(session, $"\"{AgentInfo.InstalledExe}\" tray");
+                    Start(session, AgentInfo.InstalledExe, $"\"{AgentInfo.InstalledExe}\" tray", AgentInfo.InstallDirectory);
                 }
                 catch (Win32Exception ex)
                 {
@@ -82,7 +82,7 @@ public static class Sessions
         await PowerShell.RunAsync(script, TimeSpan.FromSeconds(60), ct);
     }
 
-    private static string? ImageOf(int id)
+    public static string? ImageOf(int id)
     {
         const uint QueryLimitedInformation = 0x1000;
         var process = OpenProcess(QueryLimitedInformation, false, id);
@@ -104,7 +104,7 @@ public static class Sessions
     }
 
     /// <summary>Starts a program in the session of a person with their token (the one without administrator rights where Windows splits it) and their environment.</summary>
-    private static void Start(int session, string command)
+    public static void Start(int session, string application, string command, string directory)
     {
         const uint UnicodeEnvironment = 0x400;
         const uint NoConsoleWindow = 0x08000000;
@@ -122,8 +122,8 @@ public static class Sessions
             }
 
             var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = @"winsta0\default" };
-            if (!CreateProcessAsUser(token, AgentInfo.InstalledExe, new StringBuilder(command), IntPtr.Zero, IntPtr.Zero, false, NoConsoleWindow | (environment == IntPtr.Zero ? 0 : UnicodeEnvironment), environment,
-                    AgentInfo.InstallDirectory, ref startup, out var started))
+            if (!CreateProcessAsUser(token, application, new StringBuilder(command), IntPtr.Zero, IntPtr.Zero, false, NoConsoleWindow | (environment == IntPtr.Zero ? 0 : UnicodeEnvironment), environment,
+                    directory, ref startup, out var started))
             {
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
             }

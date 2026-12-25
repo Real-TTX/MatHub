@@ -13,6 +13,8 @@
 //   POST /api/agent/v1/patches                PatchReport        -> 204                   (what Windows Update offers and what was installed)
 //   GET  /api/agent/v1/wait?seconds=25        -> WaitResponse          (held open until there is work: jobs start at once, live requests are answered)
 //   POST /api/agent/v1/live/{id}              LiveAnswer         -> 204
+//   GET  /api/agent/v1/tunnel/{id}            WebSocket                               (a connection of a remote desktop: the bytes between the server and a port of this computer)
+//   GET  /api/agent/v1/help/{id}/file         the program that shows the screen of a person who asked for help
 //   GET  /agent/mathub-agent.exe              the agent itself (anonymous); /agent/install.ps1 installs it
 namespace MatHub.Protocol;
 
@@ -65,6 +67,12 @@ public sealed record PollRequest
 
     /// <summary>What the last self-update did (shown on the page of the client).</summary>
     public string? UpdateStatus { get; init; }
+
+    /// <summary>How busy the computer is (the average since the last call); null: an older agent.</summary>
+    public LoadInfo? Load { get; init; }
+
+    /// <summary>Who is signed in, also disconnected; null: an older agent or it could not be read.</summary>
+    public IReadOnlyList<SessionInfo>? Sessions { get; init; }
 }
 
 public sealed record PollResponse
@@ -303,6 +311,105 @@ public sealed record InventoryReport
     public IReadOnlyList<PhysicalDiskInfo>? PhysicalDisks { get; init; }
 
     public BatteryInfo? Battery { get; init; }
+
+    /// <summary>What the computer can do (null: an older agent). Tabs, buttons and menus follow it.</summary>
+    public DeviceCapabilities? Capabilities { get; init; }
+}
+
+public static class DeviceKinds
+{
+    public const string Pc = "pc";
+    public const string Server = "server";
+
+    /// <summary>A server that holds the domain.</summary>
+    public const string DomainController = "dc";
+}
+
+/// <summary>What a computer can do. Every value is optional: null = could not be read, the feature is then not offered.</summary>
+public sealed record DeviceCapabilities
+{
+    /// <summary>One of <see cref="DeviceKinds"/>.</summary>
+    public string Kind { get; init; } = DeviceKinds.Pc;
+
+    /// <summary>This Windows takes connections of a remote desktop at all (Home does not).</summary>
+    public bool? RemoteDesktopHost { get; init; }
+
+    public bool? RemoteDesktopOn { get; init; }
+
+    public int? RemoteDesktopPort { get; init; }
+
+    /// <summary>The installed roles of a server (the names of Windows: AD-Domain-Services, DNS, Web-Server …).</summary>
+    public IReadOnlyList<string>? Roles { get; init; }
+
+    /// <summary>The version of the Docker engine that answers; null: no Docker, or it does not run.</summary>
+    public string? Docker { get; init; }
+
+    /// <summary>Docker is installed, whether it runs or not.</summary>
+    public bool? DockerInstalled { get; init; }
+
+    /// <summary>windows or linux: the containers the engine runs now.</summary>
+    public string? DockerPlatform { get; init; }
+
+    public int? Containers { get; init; }
+
+    /// <summary>The service of Hyper-V runs.</summary>
+    public bool? HyperV { get; init; }
+
+    public int? VirtualMachines { get; init; }
+
+    /// <summary>The computer is a virtual machine; of Hyper-V: the name of its host.</summary>
+    public bool? Virtual { get; init; }
+
+    public string? VirtualHost { get; init; }
+
+    /// <summary>The IPv4 networks of the computer (10.10.8.0/24): another one of the same network wakes it up.</summary>
+    public IReadOnlyList<string>? Networks { get; init; }
+
+    /// <summary>A network adapter with a cable may wake the computer up.</summary>
+    public bool? WakeOnLan { get; init; }
+
+    /// <summary>The shares people made (without the ones of Windows itself).</summary>
+    public int? Shares { get; init; }
+
+    /// <summary>Services that start with Windows and do not run (their shown names).</summary>
+    public IReadOnlyList<string>? StoppedServices { get; init; }
+}
+
+/// <param name="Cpu">Percent of all cores.</param>
+/// <param name="Memory">Percent of the memory in use.</param>
+/// <param name="Network">Bits per second, both ways.</param>
+public sealed record LoadInfo(int Cpu, int Memory, long Network);
+
+/// <summary>A person who is signed in at a computer or on it (a remote desktop).</summary>
+public sealed record SessionInfo
+{
+    public int Id { get; init; }
+
+    /// <summary>DOMAIN\user.</summary>
+    public string User { get; init; } = string.Empty;
+
+    /// <summary>One of <see cref="SessionStates"/>.</summary>
+    public string State { get; init; } = SessionStates.Active;
+
+    /// <summary>The person sits at the computer itself (not a remote desktop).</summary>
+    public bool Console { get; init; }
+
+    /// <summary>The name of the computer a remote desktop comes from.</summary>
+    public string? From { get; init; }
+
+    public DateTime? Since { get; init; }
+
+    /// <summary>Minutes without a key or the mouse (null: not known).</summary>
+    public int? Idle { get; init; }
+
+    /// <summary>The memory of the programs of the session.</summary>
+    public long Memory { get; init; }
+}
+
+public static class SessionStates
+{
+    public const string Active = "active";
+    public const string Disconnected = "disconnected";
 }
 
 /// <summary>How a computer is protected. Every value is optional: null = could not be read (a compliance rule then says "unknown", not "failed").</summary>
@@ -414,8 +521,71 @@ public static class LiveKinds
     public const string Console = "console";
     public const string Message = "message";
 
+    /// <summary>What the page of a person asks for itself. The kinds below are asked by the business layer only.</summary>
     public static readonly IReadOnlyList<string> All = [Processes, KillProcess, Services, StartService, StopService, RestartService, Events, Console, Message];
+
+    /// <summary>A script of MatHub that answers with one line of JSON (<see cref="QueryRequest"/>): roles, containers, virtual machines …</summary>
+    public const string Query = "query";
+
+    /// <summary>The load of the last hour: <see cref="LoadHistory"/>.</summary>
+    public const string Load = "load";
+
+    /// <summary>The sessions right now: a list of <see cref="SessionInfo"/>.</summary>
+    public const string Sessions = "sessions";
+
+    /// <summary>The programs of a session (the argument is its id).</summary>
+    public const string SessionPrograms = "session-programs";
+
+    /// <summary>Does something with a session: <see cref="SessionRequest"/>.</summary>
+    public const string Session = "session";
+
+    /// <summary>Puts the computer to sleep.</summary>
+    public const string Sleep = "sleep";
+
+    /// <summary>Wakes other computers of the same network up: <see cref="WakeRequest"/>.</summary>
+    public const string Wake = "wake";
+
+    /// <summary>Opens a tunnel to a port of this computer: <see cref="TunnelRequest"/>.</summary>
+    public const string Tunnel = "tunnel";
+
+    /// <summary>Starts the program that shows the screen of a person who agrees: <see cref="HelpRequest"/>.</summary>
+    public const string Help = "help";
 }
+
+/// <param name="Seconds">The script is stopped after this time.</param>
+public sealed record QueryRequest(string Script, int Seconds = 60);
+
+/// <param name="Cores">The logical processors.</param>
+/// <param name="Memory">The memory of the computer in bytes.</param>
+/// <param name="Speed">The speed of the fastest network adapter that is connected, in bits per second.</param>
+/// <param name="Points">Oldest first, one every <paramref name="Seconds"/>.</param>
+public sealed record LoadHistory(int Cores, long Memory, long Speed, int Seconds, IReadOnlyList<LoadInfo> Points);
+
+/// <param name="Id">The session; 0 = everybody (only a message).</param>
+/// <param name="Action">One of <see cref="SessionActions"/>.</param>
+public sealed record SessionRequest(int Id, string Action, string? Text = null);
+
+public static class SessionActions
+{
+    public const string Message = "message";
+    public const string Lock = "lock";
+    public const string Disconnect = "disconnect";
+    public const string SignOut = "signout";
+
+    /// <summary>Ends a program of the session (<see cref="SessionRequest.Text"/>: the name of its process).</summary>
+    public const string End = "end";
+}
+
+/// <param name="Addresses">The MAC addresses (00:1a:2b:3c:4d:5e).</param>
+/// <param name="Networks">The networks to send to (10.10.8.0/24).</param>
+public sealed record WakeRequest(IReadOnlyList<string> Addresses, IReadOnlyList<string> Networks);
+
+/// <summary>The agent opens <c>GET /api/agent/v1/tunnel/{Id}</c> and carries the bytes to the port of this computer.</summary>
+public sealed record TunnelRequest(Guid Id, int Port);
+
+/// <param name="Session">The session of the person (0: the one at the computer).</param>
+/// <param name="FileName">The name the program must have: it says where it connects to.</param>
+public sealed record HelpRequest(Guid Id, int Session, string FileName, string Sha256);
 
 public sealed record WaitResponse
 {

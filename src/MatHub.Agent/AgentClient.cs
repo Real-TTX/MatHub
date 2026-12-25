@@ -90,6 +90,27 @@ public sealed class AgentClient : IDisposable
         }
     }
 
+    /// <summary>The line of a tunnel (<see cref="TunnelRequest"/>): the headers of the agent go with it, as with every call.</summary>
+    public async Task<System.Net.WebSockets.ClientWebSocket> TunnelAsync(Guid id, CancellationToken ct)
+    {
+        var socket = new System.Net.WebSockets.ClientWebSocket();
+        socket.Options.SetRequestHeader(AgentHeaders.Client, _http.DefaultRequestHeaders.GetValues(AgentHeaders.Client).First());
+        socket.Options.SetRequestHeader(AgentHeaders.Key, _http.DefaultRequestHeaders.GetValues(AgentHeaders.Key).First());
+        socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
+        var address = new UriBuilder(new Uri(_http.BaseAddress!, $"api/agent/v1/tunnel/{id}"));
+        address.Scheme = address.Scheme == "https" ? "wss" : "ws";
+        try
+        {
+            await socket.ConnectAsync(address.Uri, ct);
+            return socket;
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>The offers of the kiosk for this computer, as the server has them now.</summary>
     public async Task<KioskOffer> KioskAsync(CancellationToken ct)
     {

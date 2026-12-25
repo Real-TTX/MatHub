@@ -10,7 +10,7 @@ namespace MatHub.Agent;
 /// somebody looks at in MatHub right now (processes, services, events, the console) is answered – beside the jobs, so a long installation does not block it.
 /// An older server (404) or one that cannot be reached: the polls go on as before.
 /// </summary>
-public sealed class LiveWorker(AgentClient client, AgentSignal signal, UiBroker broker, ILogger<LiveWorker> logger) : BackgroundService
+public sealed class LiveWorker(AgentClient client, AgentSignal signal, UiBroker broker, LoadMeter meter, ILogger<LiveWorker> logger) : BackgroundService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -133,10 +133,38 @@ public sealed class LiveWorker(AgentClient client, AgentSignal signal, UiBroker 
             case LiveKinds.Message:
                 var reply = await broker.AskAsync(new UiDialog { Kind = UiKinds.Message, Title = "IT", Text = argument, Level = "info", TimeoutSeconds = 60 }, wait: false, ct);
                 return reply.Answer == "nobody" ? new LiveAnswer(false, "nobody") : new LiveAnswer(true, null);
+            case LiveKinds.Query:
+                var query = Read<QueryRequest>(argument);
+                return await PowerShell.QueryAsync(query.Script, TimeSpan.FromSeconds(Math.Clamp(query.Seconds, 5, 600)), ct);
+            case LiveKinds.Load:
+                return new LiveAnswer(true, JsonSerializer.Serialize(meter.History(), Json));
+            case LiveKinds.Sessions:
+                return new LiveAnswer(true, JsonSerializer.Serialize(Desktops.List(), Json));
+            case LiveKinds.SessionPrograms:
+                return new LiveAnswer(true, JsonSerializer.Serialize(Desktops.Programs(int.Parse(argument, System.Globalization.CultureInfo.InvariantCulture)), Json));
+            case LiveKinds.Session:
+                Desktops.Do(Read<SessionRequest>(argument));
+                return new LiveAnswer(true, null);
+            case LiveKinds.Sleep:
+                Power.Sleep();
+                return new LiveAnswer(true, null);
+            case LiveKinds.Wake:
+                await Power.WakeAsync(Read<WakeRequest>(argument), ct);
+                return new LiveAnswer(true, null);
+            case LiveKinds.Tunnel:
+                // open is what the server waits for (its side of the line); the answer only says when it did not work
+                await Remote.TunnelAsync(client, Read<TunnelRequest>(argument), logger, ct);
+                return new LiveAnswer(true, null);
+            case LiveKinds.Help:
+                await Remote.HelpAsync(client, Read<HelpRequest>(argument), ct);
+                return new LiveAnswer(true, null);
             default:
                 return new LiveAnswer(false, $"This agent ({AgentInfo.Version}) does not know \"{request.Kind}\".");
         }
     }
+
+    private static T Read<T>(string argument) where T : class
+        => JsonSerializer.Deserialize<T>(argument, Json) ?? throw new InvalidOperationException("The request has no value.");
 
     private static List<object> Processes()
     {

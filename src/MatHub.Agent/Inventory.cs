@@ -60,7 +60,8 @@ public static class Inventory
         var software = Software();
         var upgrades = await Winget.UpgradesAsync(ct);
         var installed = await Winget.InstalledAsync(ct);
-        return await Protection.AddAsync(report with { Software = software, WingetUpgrades = upgrades, WingetInstalled = installed, Platform = JobRunner.Platform }, ct);
+        report = await Protection.AddAsync(report with { Software = software, WingetUpgrades = upgrades, WingetInstalled = installed, Platform = JobRunner.Platform }, ct);
+        return await Capabilities.AddAsync(report, ct);
     }
 
     /// <summary>The user signed in at the console now, else the last one.</summary>
@@ -138,6 +139,35 @@ public static class Inventory
 /// <summary>Windows PowerShell (5.1), which every Windows 10 and 11 has.</summary>
 public static class PowerShell
 {
+    /// <summary>
+    /// Runs a script of the server that answers with one line of JSON. From a file (a command line takes only 32 KB) in the folder of the agent that only SYSTEM and the
+    /// administrators read. An empty answer is an error with what PowerShell said.
+    /// </summary>
+    public static async Task<LiveAnswer> QueryAsync(string script, TimeSpan timeout, CancellationToken ct)
+    {
+        var dir = System.IO.Path.Combine(AgentInfo.DataDirectory, "run", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var file = System.IO.Path.Combine(dir, "query.ps1");
+            await File.WriteAllTextAsync(file, "$ProgressPreference = 'SilentlyContinue'\r\n[Console]::OutputEncoding = [Text.Encoding]::UTF8\r\n" + script, new UTF8Encoding(true), ct);
+            var result = await ProcessRunner.RunAsync(Path, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file], timeout, ct);
+            var line = result.Output.Split('\n').Select(l => l.Trim()).LastOrDefault(l => (l.StartsWith('{') && l.EndsWith('}')) || (l.StartsWith('[') && l.EndsWith(']')));
+            return line is not null ? new LiveAnswer(true, line) : new LiveAnswer(false, result.Output.Length > 2000 ? result.Output[^2000..] : result.Output);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // the next start of the agent clears the folder
+            }
+        }
+    }
+
     public static string Path => System.IO.Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
 
     public static Task<ProcessResult> RunAsync(string script, TimeSpan timeout, CancellationToken ct)

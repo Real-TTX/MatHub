@@ -100,6 +100,8 @@ builder.Services.AddHostedService<StatusPipe>();
 builder.Services.AddSingleton<UiBroker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<UiBroker>());
 builder.Services.AddHostedService<AgentWorker>();
+builder.Services.AddSingleton<LoadMeter>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<LoadMeter>());
 builder.Services.AddHostedService<LiveWorker>();
 await builder.Build().RunAsync();
 return 0;

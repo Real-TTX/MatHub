@@ -7,7 +7,7 @@ namespace MatHub.Agent;
 /// and report each one, and install a newer (or older) agent when the server offers one. A server that cannot be reached is asked again later; an agent the
 /// server refuses (removed, switched off) waits five minutes between its calls.
 /// </summary>
-public sealed class AgentWorker(AgentConfig config, AgentClient client, JobRunner runner, Updater updater, AgentSignal signal, UiBroker broker, AgentStatusBoard status, ILogger<AgentWorker> logger) : BackgroundService
+public sealed class AgentWorker(AgentConfig config, AgentClient client, JobRunner runner, Updater updater, AgentSignal signal, UiBroker broker, AgentStatusBoard status, LoadMeter meter, ILogger<AgentWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -32,6 +32,8 @@ public sealed class AgentWorker(AgentConfig config, AgentClient client, JobRunne
                     LastUser = Inventory.LastUser(),
                     BootTime = Inventory.BootTime(),
                     UpdateStatus = Updater.LastStatus(),
+                    Load = meter.Now(),
+                    Sessions = SignedIn(),
                 }, stoppingToken);
                 wait = TimeSpan.FromSeconds(Math.Clamp(poll.PollSeconds, 10, 3600));
                 status.Contact(pending: poll.Status == "pending");
@@ -98,6 +100,20 @@ public sealed class AgentWorker(AgentConfig config, AgentClient client, JobRunne
                 logger.LogError(ex, "The agent ran into an error; it goes on.");
                 wait = TimeSpan.FromSeconds(60);
             }
+        }
+    }
+
+    /// <summary>Who is signed in; null when Windows does not say (never a reason to miss a call).</summary>
+    private IReadOnlyList<SessionInfo>? SignedIn()
+    {
+        try
+        {
+            return Desktops.List();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            logger.LogDebug("The sessions could not be read: {Message}", ex.Message);
+            return null;
         }
     }
 
