@@ -77,7 +77,7 @@ export async function server({ id, page, base, ps, sql, admin, act, refused, are
       Dismount-VHD ${FOLDER}\\srv.vhdx; $null=Dismount-DiskImage ${FOLDER}\\server.iso; Remove-Item ${FOLDER}\\server.iso
       $null=New-VMSwitch -Name hub -SwitchType Internal; Start-Sleep 3; $null=New-NetIPAddress -InterfaceAlias 'vEthernet (hub)' -IPAddress 10.66.0.1 -PrefixLength 24
       $null=New-NetFirewallRule -DisplayName hub -Direction Inbound -LocalPort 4918 -Protocol TCP -Action Allow
-      $null=netsh interface portproxy add v4tov4 listenaddress=10.66.0.1 listenport=4918 connectaddress=127.0.0.1 connectport=4917
+      $null=netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=4918 connectaddress=127.0.0.1 connectport=4917; Restart-Service iphlpsvc -Force -ErrorAction SilentlyContinue
       $null=New-VM -Name SRV-TEST -Generation 1 -MemoryStartupBytes 5GB -VHDPath ${FOLDER}\\srv.vhdx -SwitchName hub
       Set-VM -Name SRV-TEST -ProcessorCount 4 -StaticMemory -AutomaticCheckpointsEnabled $false
       $image.ImageName`)}`);
@@ -85,9 +85,19 @@ export async function server({ id, page, base, ps, sql, admin, act, refused, are
     await act('hyperv/start', v);
     await up('Windows in the machine', 1200);
     // the address of MatHub is the one of the runner there too
-    return inside(`$null=New-NetIPAddress -InterfaceAlias (Get-NetAdapter | select -First 1).Name -IPAddress 10.66.0.2 -PrefixLength 24
-      $null=netsh interface portproxy add v4tov4 listenaddress=127.0.0.1 listenport=4917 connectaddress=10.66.0.1 connectport=4918
+    const said = inside(`$null=New-NetIPAddress -InterfaceAlias (Get-NetAdapter | select -First 1).Name -IPAddress 10.66.0.2 -PrefixLength 24
+      $null=netsh interface portproxy add v4tov4 listenaddress=127.0.0.1 listenport=4917 connectaddress=10.66.0.1 connectport=4918; Set-Service iphlpsvc -StartupType Automatic; Restart-Service iphlpsvc -Force -ErrorAction SilentlyContinue
       "$((Get-CimInstance Win32_OperatingSystem).Caption) on $env:COMPUTERNAME"`);
+    try {
+      await up('MatHub, seen from the machine', 120, `(Invoke-WebRequest 'http://localhost:4917/agent/install.ps1' -UseBasicParsing -TimeoutSec 10).StatusCode`);
+    } catch (e) {
+      // a run takes a quarter of an hour: say at once which piece of the way is missing
+      const quiet = { ok: false };
+      say(`  host: ${ps(`netsh interface portproxy show all; Get-NetTCPConnection -State Listen -LocalPort 4917,4918 | ft LocalAddress,LocalPort,OwningProcess; Get-NetIPAddress -AddressFamily IPv4 | ft InterfaceAlias,IPAddress,AddressState; Get-NetFirewallProfile | ft Name,Enabled,DefaultInboundAction,AllowInboundRules; try { (Invoke-WebRequest 'http://10.66.0.1:4918/agent/install.ps1' -UseBasicParsing -TimeoutSec 10).StatusCode } catch { "$_" }`, quiet)}`);
+      say(`  machine: ${inside(`netsh interface portproxy show all; Get-NetAdapter | ft Name,Status; Get-NetIPAddress -AddressFamily IPv4 | ft InterfaceAlias,IPAddress,AddressState; Get-Service iphlpsvc | ft Name,Status; ping -n 2 10.66.0.1; (Test-NetConnection 10.66.0.1 -Port 4918).TcpTestSucceeded`, quiet)}`);
+      throw e;
+    }
+    return said;
   });
   if (!ready) return;
 
