@@ -20,7 +20,7 @@ public sealed record DockerUpdates(IReadOnlyList<string>? Images);
 
 public sealed record DeviceText(string? Text);
 
-public sealed record DockerStack(string Name, string Compose);
+public sealed record DockerStack(string Name, string Compose, string? Version);
 
 public sealed record VirtualMachine(string Id, string Name, string State, int Cpu, int Processors, long Memory, long Disk, int Generation, string? System, int Checkpoints, int Uptime)
 {

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using MatHub.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -98,8 +99,16 @@ public sealed record Actor(long? UserId, bool IsAdmin, IReadOnlySet<string> Perm
     /// <summary>The person signed in with a second factor (their own, or MatIdentity's sign-in): needed for what gives a whole computer into somebody's hands.</summary>
     public bool SecondFactor { get; init; }
 
+    /// <summary>
+    /// MatHub doing what somebody arranged earlier (assignments, repairs, offers of the kiosk). Who arranged it, or who changes the script or the package later, need not
+    /// be allowed to touch a protected device: such work leaves them alone.
+    /// </summary>
+    public static Actor Arranged { get; } = System with { IsArranged = true };
+
+    public bool IsArranged { get; init; }
+
     /// <summary>Works on protected devices too (a domain controller always is one).</summary>
-    public bool ReachesProtected => IsAdmin || Permissions.Contains(Permission.DevicesProtected);
+    public bool ReachesProtected => !IsArranged && (IsAdmin || Permissions.Contains(Permission.DevicesProtected));
 
     public bool Can(string permission) => IsAdmin || Permissions.Contains(permission);
 
@@ -123,6 +132,23 @@ public static class AccessRules
     }
 
     /// <summary>
+    /// THE rule for what is not protected: no person set it apart, it holds no domain, no protected machine runs on it (who has the host has the machine), and of a
+    /// server it is known what it is (until its agent said so it may be a domain controller).
+    /// </summary>
+    public static Expression<Func<Client, bool>> Open { get; } =
+        c => !c.Protected && !c.HoldsProtected && c.Kind != DeviceKind.DomainController && (c.Kind != DeviceKind.Server || c.Capabilities != null);
+
+    /// <summary>The other side of <see cref="Open"/>: a change there takes the permission for protected devices and a second factor.</summary>
+    public static Expression<Func<Client, bool>> Guarded { get; } = Expression.Lambda<Func<Client, bool>>(Expression.Not(Open.Body), Open.Parameters);
+
+    /// <summary>Whether the actor has to sign in with a second factor before something changes on these clients.</summary>
+    public static async Task<bool> NeedsFactorAsync(AppDbContext db, Actor actor, IEnumerable<long> clientIds, CancellationToken ct = default)
+    {
+        var ids = clientIds.ToList();
+        return !actor.SecondFactor && await db.Clients.Where(Guarded).AnyAsync(c => ids.Contains(c.Id), ct);
+    }
+
+    /// <summary>
     /// The clients the actor may change something on: a role for "all clients" does not mean the protected ones. They take the permission for them, or a role
     /// limited to a group they are in on purpose.
     /// </summary>
@@ -137,11 +163,13 @@ public static class AccessRules
         {
             // a group a rule fills is not "on purpose": a new domain controller would join by itself
             var chosen = actor.GroupIds.ToList();
-            return Clients(db, actor).Where(c => (!c.Protected && c.Kind != DeviceKind.DomainController)
-                || db.ClientGroupMembers.Any(m => m.ClientId == c.Id && chosen.Contains(m.ClientGroupId) && m.ClientGroup!.Kind == GroupKind.Static));
+            var open = db.Clients.Where(Open).Select(c => c.Id);
+            // and nobody chose the domain controller that runs on a host they were given
+            return Clients(db, actor).Where(c => open.Contains(c.Id)
+                || (!c.HoldsProtected && db.ClientGroupMembers.Any(m => m.ClientId == c.Id && chosen.Contains(m.ClientGroupId) && m.ClientGroup!.Kind == GroupKind.Static)));
         }
 
-        return Clients(db, actor).Where(c => !c.Protected && c.Kind != DeviceKind.DomainController);
+        return Clients(db, actor).Where(Open);
     }
 
     /// <summary>The groups the actor may choose as targets: all, or those of their role.</summary>

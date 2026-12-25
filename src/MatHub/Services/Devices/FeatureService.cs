@@ -75,7 +75,7 @@ public static class FeatureService
         var script = DeviceScripts.Job("features.do", new { add = change.Add, remove = change.Remove, point = change.Point, restart = change.Restart, text = Localization.Text.T("Jobs.Notice.Restart", 2) });
         return await JobService.CreateAsync(db, actor, new JobRequest(JobKind.Features, null, null, null, clientIds, [])
         {
-            Work = new DeviceWork(name, script, 7200), Start = change.When == "window" ? JobStart.Window : JobStart.Now,
+            Work = new DeviceWork(name, script, 7200, SecondFactor: true), Start = change.When == "window" ? JobStart.Window : JobStart.Now,
         }, ct: ct);
     }
 }

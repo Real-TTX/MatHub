@@ -35,10 +35,11 @@ public static class ScriptTester
             return Outcome<TestState>.Denied();
         }
 
-        var client = await AccessRules.Clients(db, actor).AsNoTracking().FirstOrDefaultAsync(c => c.Id == test.ClientId, ct);
-        if (client is null || client.Status != ClientStatus.Active)
+        // the same rules as for every other work on a device (a trial run too: its checks are code)
+        var open = await Devices.DeviceService.OpenAsync(db, actor, test.ClientId, Permission.ScriptsRun, change: true, ct: ct);
+        if (open.Value is not { } client)
         {
-            return Outcome<TestState>.Fail(Localization.Text.T("Scripts.Test.NoClient"));
+            return Outcome<TestState>.Fail(open.NotAllowed ? Localization.Text.T("Scripts.Test.NoClient") : open.Error!);
         }
 
         // what runs: the editor's state, compiled like on a save

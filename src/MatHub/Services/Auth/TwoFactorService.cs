@@ -208,7 +208,8 @@ public sealed class TwoFactorService(AppDbContext db, IDataProtectionProvider pr
     }
 
     /// <summary>Switches it on after a first right code; answers the recovery codes (shown once), null for a wrong code.</summary>
-    public async Task<IReadOnlyList<string>?> EnableAsync(Actor actor, string secret, string code, CancellationToken ct = default)
+    /// <param name="sessionId">The session of the person who just typed a code; every other one started with the password alone and ends.</param>
+    public async Task<IReadOnlyList<string>?> EnableAsync(Actor actor, string secret, string code, long? sessionId = null, CancellationToken ct = default)
     {
         if (Verify(secret, code, 0, DateTime.UtcNow) is not { } step || await db.Users.FirstOrDefaultAsync(u => u.Id == actor.UserId, ct) is not { TotpSecretProtected: null } user)
         {
@@ -221,6 +222,7 @@ public sealed class TwoFactorService(AppDbContext db, IDataProtectionProvider pr
         user.RecoveryCodes = string.Join(',', codes.Select(Hash));
         ActivityLog.Add(db, actor, "user", "two-factor-on", user.Email);
         await db.SaveChangesAsync(ct);
+        await db.Sessions.Where(s => s.UserId == user.Id && s.Id != sessionId && s.IdentityToken == null && s.IdentitySessionId == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsRevoked, true), ct);
         SessionService.Invalidate();
         return codes;
     }

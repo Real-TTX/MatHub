@@ -170,12 +170,13 @@ public static class ComplianceService
     public static async Task<int> RepairAsync(AppDbContext db, CancellationToken ct = default)
     {
         var limit = DateTime.UtcNow.AddDays(-1);
-        var due = await db.Findings.Include(f => f.ComplianceRule).Where(f => f.ComplianceRule!.ScriptId != null && (f.RepairDate == null || f.RepairDate < limit)).ToListAsync(ct);
+        var workable = AccessRules.Workable(db, Actor.Arranged).Select(c => c.Id);
+        var due = await db.Findings.Include(f => f.ComplianceRule).Where(f => workable.Contains(f.ClientId) && f.ComplianceRule!.ScriptId != null && (f.RepairDate == null || f.RepairDate < limit)).ToListAsync(ct);
         var jobs = 0;
         foreach (var byRule in due.GroupBy(f => f.ComplianceRuleId))
         {
             var rule = byRule.First().ComplianceRule!;
-            var outcome = await JobService.CreateAsync(db, Actor.System, new JobRequest(JobKind.Script, rule.ScriptId, null, null, byRule.Select(f => f.ClientId).ToList(), []), "compliance", ct: ct);
+            var outcome = await JobService.CreateAsync(db, Actor.Arranged, new JobRequest(JobKind.Script, rule.ScriptId, null, null, byRule.Select(f => f.ClientId).ToList(), []), "compliance", ct: ct);
             foreach (var f in byRule)
             {
                 f.RepairDate = DateTime.UtcNow;

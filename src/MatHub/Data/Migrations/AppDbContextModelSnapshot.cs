@@ -403,6 +403,9 @@ namespace MatHub.Data.Migrations
                     b.Property<bool>("HasHyperV")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("HoldsProtected")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Inventory")
                         .HasColumnType("jsonb");
 
@@ -561,6 +564,10 @@ namespace MatHub.Data.Migrations
 
                     b.Property<int>("UpdatesAvailable")
                         .HasColumnType("integer");
+
+                    b.Property<string>("VirtualHost")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<int>("VirtualMachines")
                         .HasColumnType("integer");
@@ -1098,6 +1105,9 @@ namespace MatHub.Data.Migrations
 
                     b.Property<long?>("ScriptId")
                         .HasColumnType("bigint");
+
+                    b.Property<bool>("SecondFactor")
+                        .HasColumnType("boolean");
 
                     b.Property<long?>("SequenceId")
                         .HasColumnType("bigint");

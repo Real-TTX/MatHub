@@ -22,7 +22,7 @@ public sealed record DeviceAction(string Permission, string[] Fields, string[]? 
 public static partial class DeviceActions
 {
     /// <summary>Values that are never written down.</summary>
-    public static readonly IReadOnlySet<string> Silent = new HashSet<string>(StringComparer.Ordinal) { "password", "file", "compose", "id", "text", "code" };
+    public static readonly IReadOnlySet<string> Silent = new HashSet<string>(StringComparer.Ordinal) { "password", "file", "compose", "version", "id", "text", "code" };
 
     private static readonly string[] Thing = ["name", "id"];
 
@@ -36,7 +36,7 @@ public static partial class DeviceActions
         ["docker/image-remove"] = new(Permission.DevicesDocker, Thing, Seconds: 90),
         ["docker/pull"] = new(Permission.DevicesDocker, ["name"], Job: JobKind.Docker, Seconds: 3600, Check: v => ImageRegex().IsMatch(v["name"]) ? null : "Device.Error.Image"),
         ["docker/prune"] = new(Permission.DevicesDocker, [], Job: JobKind.Docker, Seconds: 1800),
-        ["docker/stack-save"] = new(Permission.DevicesDocker, ["name", "compose"], Job: JobKind.Docker, Seconds: 3600, Check: Stack),
+        ["docker/stack-save"] = new(Permission.DevicesDocker, ["name", "compose", "version"], ["version"], JobKind.Docker, Seconds: 3600, Check: Stack),
         ["docker/stack-start"] = new(Permission.DevicesDocker, ["name"], Job: JobKind.Docker, Seconds: 1800, Check: Stack),
         ["docker/stack-stop"] = new(Permission.DevicesDocker, ["name"], Job: JobKind.Docker, Seconds: 600, Check: Stack),
         ["docker/stack-update"] = new(Permission.DevicesDocker, ["name"], Job: JobKind.Docker, Seconds: 3600, Check: Stack),

@@ -44,6 +44,7 @@ public static class InventoryService
             Devices.DeviceState.Apply(client, can);
         }
 
+        Devices.DeviceState.Guess(client);
         client.LastInventoryDate = DateTime.UtcNow;
         client.InventoryRequested = false;
 
@@ -108,6 +109,7 @@ public static class InventoryService
             await tx.CommitAsync(ct);
         }
 
+        await Devices.DeviceState.MarkHostsAsync(db, ct);
         await GroupService.RefreshClientAsync(db, client.Id, ct);
         await Security.ComplianceService.EvaluateAsync(db, client.Id, ct);
     }

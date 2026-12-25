@@ -36,7 +36,7 @@ public sealed class ActModel(AppDbContext db) : ClientPageModel(db)
     public string BackUrl => $"/clients/{Id}/{AreaKey}";
 
     /// <summary>What stands beside the title: the thing the address brought along.</summary>
-    public string? About => (Form.Fixed ?? []).Where(k => k != "id").Select(k => Values.GetValueOrDefault(k)).FirstOrDefault(v => !string.IsNullOrEmpty(v));
+    public string? About => (Form.Fixed ?? []).Where(k => k is not ("id" or "version")).Select(k => Values.GetValueOrDefault(k)).FirstOrDefault(v => !string.IsNullOrEmpty(v));
 
     public async Task<IActionResult> OnGetAsync() => await PrepareAsync(Request.Query.ToDictionary(q => q.Key, q => q.Value.ToString(), StringComparer.Ordinal)) ? Page() : NotFound();
 
@@ -69,6 +69,17 @@ public sealed class ActModel(AppDbContext db) : ClientPageModel(db)
             return Page();
         }
 
+        // asked before the job: what was typed is still there when the name is taken or somebody saved in between
+        if (Key == "docker/stack-save")
+        {
+            var free = await DeviceService.ReadAsync<object>(Db, Me.Actor, Id, Action.Permission, "docker.before", new { name = sent["name"], version = sent.GetValueOrDefault("version") }, 30, HttpContext.RequestAborted);
+            if (!free.Ok)
+            {
+                ModelState.AddModelError(Editing ? string.Empty : "name", free.Error ?? Text.T("Live.Error.NoAnswer"));
+                return Page();
+            }
+        }
+
         var done = await DeviceService.DoAsync(Db, Me.Actor, Id, Key, sent, HttpContext.RequestAborted);
         if (done.NotAllowed)
         {
@@ -96,7 +107,7 @@ public sealed class ActModel(AppDbContext db) : ClientPageModel(db)
         }
 
         (Form, Action, Values) = (form, action, values);
-        Editing = Key == "docker/stack-save" && Request.Query.ContainsKey("name");
+        Editing = Key == "docker/stack-save" && (Request.Query.ContainsKey("name") || !string.IsNullOrEmpty(values.GetValueOrDefault("version")));
         if (form.Load is not null)
         {
             var post = HttpMethods.IsPost(Request.Method);

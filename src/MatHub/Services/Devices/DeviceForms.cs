@@ -32,7 +32,7 @@ public static class DeviceForms
 
     public static IReadOnlyDictionary<string, DeviceForm> All { get; } = new Dictionary<string, DeviceForm>(StringComparer.Ordinal)
     {
-        ["docker/stack-save"] = new("whale", [new("name", Placeholder: "website", Length: 63), new("compose", "textarea", Compose, Length: 200_000)], Load: StackAsync),
+        ["docker/stack-save"] = new("whale", [new("name", Placeholder: "website", Length: 63), new("compose", "textarea", Compose, Length: 200_000)], ["version"], Load: StackAsync),
         ["docker/pull"] = new("download", [new("name", Placeholder: "nginx:alpine", Length: 255)]),
         ["hyperv/create"] = new("server",
             [new("name", Placeholder: "SRV-APP01", Length: 60), new("processors", "number", "2", Min: "1", Max: "64"), new("memory", "number", "4", Min: "1", Max: "1024"), new("disk", "number", "80", Min: "10", Max: "16000"), new("switch", "select"), new("iso", Placeholder: @"D:\ISO\server.iso")],
@@ -64,7 +64,7 @@ public static class DeviceForms
         }
 
         var stack = await DeviceService.ReadAsync<DockerStack>(db, actor, id, Permission.DevicesDocker, "docker.stack", new { name }, 30, ct);
-        return stack.Ok && stack.Value is { } s ? new DeviceFormData(Values: new Dictionary<string, string> { ["name"] = s.Name, ["compose"] = s.Compose }) : new DeviceFormData(Error: stack.Error);
+        return stack.Ok && stack.Value is { } s ? new DeviceFormData(Values: new Dictionary<string, string> { ["name"] = s.Name, ["compose"] = s.Compose, ["version"] = s.Version ?? string.Empty }) : new DeviceFormData(Error: stack.Error);
     }
 
     private static async Task<DeviceFormData> SwitchesAsync(AppDbContext db, Actor actor, long id, IReadOnlyDictionary<string, string> values, CancellationToken ct)

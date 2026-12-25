@@ -280,6 +280,12 @@ public sealed class Client : SoftEntity
     /// <summary>A person set it apart: only administrators and the permission <c>devices-protected</c> work on it. A domain controller always is.</summary>
     public bool Protected { get; set; }
 
+    /// <summary>A protected device is a virtual machine on this one (<see cref="VirtualHost"/>): who has the host has the machine, so it is protected too.</summary>
+    public bool HoldsProtected { get; set; }
+
+    /// <summary>The name of the Hyper-V host this device runs on, as Windows says it in the machine.</summary>
+    public string? VirtualHost { get; set; }
+
     /// <summary>Docker answers there; the running containers at the last inventory.</summary>
     public bool HasDocker { get; set; }
 
@@ -812,6 +818,9 @@ public sealed class Job : Entity
     public long? SequenceId { get; set; }
 
     public long? KioskItemId { get; set; }
+
+    /// <summary>The person needed a second factor for it, also on a device that is not protected: running it again needs one too.</summary>
+    public bool SecondFactor { get; set; }
 
     /// <summary>A sequence: its steps as JSON (<c>Services/Jobs/JobStep</c>), each with what the agent runs; a copy taken when the job was made.</summary>
     public string? Steps { get; set; }

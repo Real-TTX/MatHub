@@ -136,7 +136,7 @@
                 <dt>@L["Clients.Domain"]</dt><dd>@(c.Domain ?? L["Inventory.Workgroup"].Value)</dd>
                 @if (c.MacAddresses is not null) { <dt>@L["Power.Wake"]</dt><dd>@(Model.Waker is { } w ? L["Device.Wake.By", w] : L["Device.Wake.No"])</dd> }
                 @if (Model.Can?.Virtual == true) { <dt>@L["Device.RunsOn"]</dt><dd>@(Model.Can.VirtualHost ?? L["Device.Virtual"].Value)</dd> }
-                @if (DeviceState.IsProtected(c)) { <dt>@L["Device.Protected"]</dt><dd>@L[c.Kind == DeviceKind.DomainController ? "Device.Protected.Dc" : "Common.Yes"]</dd> }
+                @if (DeviceState.IsProtected(c)) { <dt>@L["Device.Protected"]</dt><dd>@L[c.Kind == DeviceKind.DomainController ? "Device.Protected.Dc" : c is { HoldsProtected: true, Protected: false } ? "Device.Protected.Host" : "Common.Yes"]</dd> }
                 @if (c.Tags.Length > 0) { <dt>@L["Clients.Tags"]</dt><dd class="mh-pills">@foreach (var t in c.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries)) { <span class="mat-tag">@t</span> }</dd> }
                 <dt>Agent</dt><dd class="mat-mono">@(c.AgentVersion ?? "–")</dd>
             </dl></div>

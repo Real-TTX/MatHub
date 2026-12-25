@@ -241,6 +241,7 @@ public static class EnrollmentService
         client.SecretHash = Hash(secret);
         client.Name = hostName;
         client.OperatingSystem = Trim(request.OperatingSystem, 200) ?? client.OperatingSystem;
+        Devices.DeviceState.Guess(client);
         client.AgentVersion = Trim(request.AgentVersion, 60);
         client.LastSeenDate = now;
         client.InventoryRequested = true;

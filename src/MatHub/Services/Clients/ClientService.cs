@@ -292,6 +292,12 @@ public static class ClientService
             return Outcome<Client>.Denied();
         }
 
+        // the groups and tags decide who works on a device: on a protected one only those who may already
+        if (!await MayChangeAsync(db, actor, client, ct))
+        {
+            return Outcome<Client>.Fail(Localization.Text.T("Device.Error.Protected"));
+        }
+
         client.Description = Clean(form.Description, 1000);
         client.Tags = NormalizeTags(form.Tags);
         client.InventoryNumber = Clean(form.InventoryNumber, 80);
@@ -318,9 +324,14 @@ public static class ClientService
 
         ActivityLog.Add(db, actor, "client", "update", client.Name, clientId: client.Id);
         await db.SaveChangesAsync(ct);
+        await Devices.DeviceState.MarkHostsAsync(db, ct);
         await GroupService.RefreshClientAsync(db, client.Id, ct);
         return Outcome<Client>.Success(client);
     }
+
+    /// <summary>What a person may do to the entry of a client; a new server nobody knows yet is no reason to refuse (it could not even be approved).</summary>
+    private static async Task<bool> MayChangeAsync(AppDbContext db, Actor actor, Client client, CancellationToken ct)
+        => (client is { Protected: false, HoldsProtected: false } && client.Kind != DeviceKind.DomainController) || await AccessRules.Workable(db, actor).AnyAsync(c => c.Id == client.Id, ct);
 
     /// <summary>Removes the client: its agent is refused from now on (it can enroll again with a key).</summary>
     public static async Task<Outcome<string>> DeleteAsync(AppDbContext db, Actor actor, long id, CancellationToken ct = default)
@@ -336,12 +347,18 @@ public static class ClientService
             return Outcome<string>.Denied();
         }
 
+        if (!await MayChangeAsync(db, actor, client, ct))
+        {
+            return Outcome<string>.Fail(Localization.Text.T("Device.Error.Protected"));
+        }
+
         db.Clients.Remove(client);
         await db.ClientGroupMembers.Where(m => m.ClientId == id).ExecuteDeleteAsync(ct);
         await db.JobRuns.Where(r => r.ClientId == id && (r.Status == RunStatus.Queued || r.Status == RunStatus.Running))
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, RunStatus.Cancelled).SetProperty(r => r.FinishedDate, DateTime.UtcNow), ct);
         ActivityLog.Add(db, actor, "client", "delete", client.Name, clientId: client.Id);
         await db.SaveChangesAsync(ct);
+        await Devices.DeviceState.MarkHostsAsync(db, ct);
         return Outcome<string>.Success(client.Name);
     }
 
@@ -358,6 +375,11 @@ public static class ClientService
         if (client is null)
         {
             return Outcome<Client>.Denied();
+        }
+
+        if (!await MayChangeAsync(db, actor, client, ct))
+        {
+            return Outcome<Client>.Fail(Localization.Text.T("Device.Error.Protected"));
         }
 
         var action = client.Status == ClientStatus.Pending && status == ClientStatus.Active ? "approve" : status == ClientStatus.Active ? "enable" : "disable";
@@ -400,10 +422,10 @@ public static class ClientService
         return await q.OrderBy(x => x.Name).Select(x => new SoftwareRow(x.Name, x.Version, x.Publisher, x.WingetId, x.AvailableVersion)).ToListAsync(ct);
     }
 
-    /// <summary>The clients the actor reaches, for a choice (run a script on …): id, name, online.</summary>
+    /// <summary>The clients the actor may run something on, for a choice: id, name, online.</summary>
     public static async Task<IReadOnlyList<(long Id, string Name, bool Online)>> ChoicesAsync(AppDbContext db, Actor actor, CancellationToken ct = default)
     {
-        var rows = await AccessRules.Clients(db, actor).Where(c => c.Status == ClientStatus.Active).OrderBy(c => c.Name)
+        var rows = await AccessRules.Workable(db, actor).Where(c => c.Status == ClientStatus.Active).OrderBy(c => c.Name)
             .Select(c => new { c.Id, c.Name, c.LastSeenDate }).Take(5000).ToListAsync(ct);
         return rows.Select(r => (r.Id, r.Name, IsOnline(r.LastSeenDate))).ToList();
     }

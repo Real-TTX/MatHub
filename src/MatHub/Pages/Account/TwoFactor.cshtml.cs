@@ -45,7 +45,7 @@ public sealed class TwoFactorModel(TwoFactorService twoFactor) : AppPageModel
             return LocalRedirect("/Account/TwoFactor");
         }
 
-        Codes = await twoFactor.EnableAsync(Me.Actor, secret, Code, HttpContext.RequestAborted);
+        Codes = await twoFactor.EnableAsync(Me.Actor, secret, Code, SessionService.CurrentSessionId(HttpContext), HttpContext.RequestAborted);
         if (Codes is null)
         {
             ModelState.AddModelError(nameof(Code), Text.T("TwoFactor.Wrong"));

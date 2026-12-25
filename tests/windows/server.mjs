@@ -67,19 +67,18 @@ export async function server({ id, page, base, ps, sql, admin, act, refused, are
       $iso=(Mount-DiskImage ${FOLDER}\\server.iso -PassThru | Get-Volume).DriveLetter
       $image=Get-WindowsImage -ImagePath "$($iso):\\sources\\install.wim" | ? ImageName -like '*Standard*Desktop*' | select -First 1
       $disk=New-VHD ${FOLDER}\\srv.vhdx -Dynamic -SizeBytes 50GB | Mount-VHD -Passthru | Get-Disk
-      Initialize-Disk $disk.Number -PartitionStyle GPT
-      $efi=New-Partition -DiskNumber $disk.Number -Size 260MB -GptType '{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}' -DriveLetter S; $null=Format-Volume -Partition $efi -FileSystem FAT32 -Confirm:$false
-      $null=New-Partition -DiskNumber $disk.Number -Size 16MB -GptType '{e3c9e316-0b5c-4db8-817d-f92df00215ae}'
-      $win=New-Partition -DiskNumber $disk.Number -UseMaximumSize -DriveLetter W; $null=Format-Volume -Partition $win -FileSystem NTFS -Confirm:$false
+      # a machine that starts the old way: bcdboot of the runner wants files for UEFI that the ISO does not have
+      Initialize-Disk $disk.Number -PartitionStyle MBR
+      $win=New-Partition -DiskNumber $disk.Number -UseMaximumSize -IsActive -DriveLetter W; $null=Format-Volume -Partition $win -FileSystem NTFS -Confirm:$false
       $null=Expand-WindowsImage -ImagePath "$($iso):\\sources\\install.wim" -Index $image.ImageIndex -ApplyPath "W:\\"
       $null=New-Item -ItemType Directory -Force "W:\\Windows\\Panther"; Copy-Item ${FOLDER}\\unattend.xml "W:\\Windows\\Panther\\unattend.xml"
-      $said=& bcdboot.exe W:\\Windows /s S: /f UEFI /v 2>&1 | Out-String; if ($LASTEXITCODE) { throw "bcdboot $LASTEXITCODE $($said.Substring([Math]::Max(0,$said.Length-600))) $(Get-Volume S,W | Out-String)" }
-      Set-Partition -DiskNumber $disk.Number -PartitionNumber $efi.PartitionNumber -GptType '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'
+      $ErrorActionPreference='Continue'; $said=& bcdboot.exe W:\\Windows /s W: /f BIOS /v 2>&1 | Out-String; $code=$LASTEXITCODE; $ErrorActionPreference='Stop'
+      if ($code) { throw "bcdboot $code $($said.Substring([Math]::Max(0,$said.Length-600)))" }
       Dismount-VHD ${FOLDER}\\srv.vhdx; $null=Dismount-DiskImage ${FOLDER}\\server.iso; Remove-Item ${FOLDER}\\server.iso
       $null=New-VMSwitch -Name hub -SwitchType Internal; Start-Sleep 3; $null=New-NetIPAddress -InterfaceAlias 'vEthernet (hub)' -IPAddress 10.66.0.1 -PrefixLength 24
       $null=New-NetFirewallRule -DisplayName hub -Direction Inbound -LocalPort 4918 -Protocol TCP -Action Allow
       $null=netsh interface portproxy add v4tov4 listenaddress=10.66.0.1 listenport=4918 connectaddress=127.0.0.1 connectport=4917
-      $null=New-VM -Name SRV-TEST -Generation 2 -MemoryStartupBytes 5GB -VHDPath ${FOLDER}\\srv.vhdx -SwitchName hub
+      $null=New-VM -Name SRV-TEST -Generation 1 -MemoryStartupBytes 5GB -VHDPath ${FOLDER}\\srv.vhdx -SwitchName hub
       Set-VM -Name SRV-TEST -ProcessorCount 4 -StaticMemory -AutomaticCheckpointsEnabled $false
       $image.ImageName`)}`);
     const v = { name: 'SRV-TEST', id: machine('SRV-TEST') };
@@ -139,6 +138,7 @@ export async function server({ id, page, base, ps, sql, admin, act, refused, are
       New-ADUser anna -DisplayName 'Anna Müller' -AccountPassword $p -Enabled $true; New-ADUser 'b.odd' -DisplayName 'Odd (x) *name' -AccountPassword $p -Enabled $true; New-ADGroup Sales -GroupScope Global`);
     await online(300);
     await inventory('"Kind"=3', vm);
+    must(sql(`select "HoldsProtected" from "Client" where "Id"=${id}`) === 't', 'the host of a domain controller is not protected');
     return `${name}, kind ${sql(`select "Kind" from "Client" where "Id"=${vm}`)}`;
   });
   if (domain) {

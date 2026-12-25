@@ -52,7 +52,7 @@ public static class Planner
                 foreach (var (kind, version, assignment, clients) in await PlanPackageAsync(db, byPackage.First().Package!, byPackage.ToList(), ct))
                 {
                     var request = new JobRequest(kind, null, version.PackageId, null, clients, [], PackageVersionId: version.Id);
-                    var outcome = await JobService.CreateAsync(db, Actor.System, request, "planner", assignment, ct);
+                    var outcome = await JobService.CreateAsync(db, Actor.Arranged, request, "planner", assignment, ct);
                     if (outcome.Ok)
                     {
                         jobs++;
@@ -81,8 +81,9 @@ public static class Planner
 
         // what each member should have: a removal wins over an install
         var groupIds = assignments.Select(a => a.ClientGroupId).Distinct().ToList();
+        var workable = AccessRules.Workable(db, Actor.Arranged).Select(c => c.Id);
         var membership = await db.ClientGroupMembers.AsNoTracking()
-            .Where(m => groupIds.Contains(m.ClientGroupId) && m.Client!.Status == ClientStatus.Active && m.Client.LastInventoryDate != null)
+            .Where(m => workable.Contains(m.ClientId) && groupIds.Contains(m.ClientGroupId) && m.Client!.Status == ClientStatus.Active && m.Client.LastInventoryDate != null)
             .Select(m => new { m.ClientId, m.ClientGroupId }).ToListAsync(ct);
         var desired = new Dictionary<long, PackageAssignment>();
         foreach (var m in membership)

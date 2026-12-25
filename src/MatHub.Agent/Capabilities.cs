@@ -21,7 +21,7 @@ public static class Capabilities
         $c = @{}
         $os = Get-CimInstance Win32_OperatingSystem
         $cs = Get-CimInstance Win32_ComputerSystem
-        $c.kind = switch ([int]$os.ProductType) { 2 { 'dc' } 3 { 'server' } default { 'pc' } }
+        if ($os.ProductType) { $c.kind = switch ([int]$os.ProductType) { 2 { 'dc' } 3 { 'server' } default { 'pc' } } }
         # the home editions (Core, Core N, Core of a country, Core single language) take no remote desktop
         $c.remoteDesktopHost = -not (@(2, 3, 5, 11, 98, 99, 100, 101) -contains [int]$os.OperatingSystemSKU)
         $ts = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server'
@@ -30,7 +30,8 @@ public static class Capabilities
         if ($port) { $c.remoteDesktopPort = [int]$port }
         if ($c.kind -ne 'pc' -and (Get-Command Get-WindowsFeature)) { $c.roles = @(Get-WindowsFeature | Where-Object { $_.Installed -and [string]$_.FeatureType -eq 'Role' } | ForEach-Object { $_.Name }) }
 
-        $docker = @("$env:ProgramFiles\Docker\Docker\resources\bin\docker.exe", "$env:ProgramFiles\Docker\docker.exe", "$env:SystemRoot\System32\docker.exe", (Get-Command docker.exe).Source) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+        # only from the places of the installers: SYSTEM starts no program it finds somewhere in the path
+        $docker = @("$env:ProgramFiles\Docker\Docker\resources\bin\docker.exe", "$env:ProgramFiles\Docker\docker.exe", "$env:SystemRoot\System32\docker.exe") | Where-Object { (Test-Path -LiteralPath $_) } | Select-Object -First 1
         $c.dockerInstalled = [bool]$docker
         if ($docker -and (@([IO.Directory]::GetFiles('\\.\pipe\')) -contains '\\.\pipe\docker_engine')) {
             $v = & $docker version --format '{{.Server.Version}}|{{.Server.Os}}' 2>$null

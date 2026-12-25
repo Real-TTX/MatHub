@@ -1,23 +1,14 @@
 $name = [string]$p.name
 $root = Join-Path $env:ProgramData 'MatHub Agent\stacks'
-# a stack of MatHub has its file; one somebody else started tells where its files are
+# compose runs as SYSTEM: only with a file MatHub keeps, never with one a container names (whoever may start a container could name any)
+$own = $name -match '^[a-z0-9][a-z0-9_-]{0,62}$' -and (Test-Path -LiteralPath (StackFile $name))
+function Containers { $ids = @(Run $docker @('ps', '-aq', '--filter', "label=com.docker.compose.project=$name") | Where-Object { $_ }); if ($ids.Count -eq 0) { throw 'mathub:not-found' }; $ids }
 function Compose([string[]]$arguments) {
     $ErrorActionPreference = 'Continue'
     & $docker compose version *> $null
     if ($LASTEXITCODE -ne 0) { throw 'docker compose is not installed on this device.' }
     $ErrorActionPreference = 'Stop'
-    $file = Join-Path $root "$name\compose.yaml"
-    $files = @()
-    if (Test-Path -LiteralPath $file) { $files = @('-f', $file) }
-    else {
-        $where = Run $docker @('ps', '-a', '--filter', "label=com.docker.compose.project=$name", '--format', '{{.Label "com.docker.compose.project.config_files"}}|{{.Label "com.docker.compose.project.working_dir"}}') | Select-Object -First 1
-        if ($where) {
-            foreach ($f in ([string]$where).Split('|')[0].Split(',')) { if ($f -and (Test-Path -LiteralPath $f)) { $files += @('-f', $f) } }
-            $dir = ([string]$where).Split('|')[1]
-            if ($files.Count -gt 0 -and $dir) { $files += @('--project-directory', $dir) }
-        }
-    }
-    Tell $docker (@('compose', '-p', $name) + $files + $arguments)
+    Tell $docker (@('compose', '-p', $name, '-f', (StackFile $name)) + $arguments)
 }
 if ($p.do -ne 'install') { $docker = Docker }
 switch ($p.do) {
@@ -29,6 +20,7 @@ switch ($p.do) {
     'pull' { Tell $docker @('pull', $name) }
     'prune' { Tell $docker @('image', 'prune', '-a', '-f') }
     'stack-save' {
+        StackIs $docker $name ([string]$p.version)
         $dir = Join-Path $root $name
         if (-not (Test-Path -LiteralPath $root)) {
             # the file may hold passwords: only SYSTEM and the administrators
@@ -47,10 +39,17 @@ switch ($p.do) {
         }
         Compose @('up', '-d', '--remove-orphans')
     }
-    'stack-start' { Compose @('up', '-d') }
-    'stack-stop' { Compose @('stop') }
-    'stack-update' { Compose @('pull', '--ignore-buildable'); Compose @('up', '-d', '--remove-orphans') }
-    'stack-remove' { Compose @('down', '--remove-orphans'); if (Test-Path -LiteralPath (Join-Path $root $name)) { Remove-Item -LiteralPath (Join-Path $root $name) -Recurse -Force } }
+    'stack-start' { if ($own) { Compose @('up', '-d') } else { Tell $docker (@('start') + (Containers)) } }
+    'stack-stop' { if ($own) { Compose @('stop') } else { Tell $docker (@('stop') + (Containers)) } }
+    'stack-update' { if (-not $own) { throw 'mathub:stack-foreign' }; Compose @('pull', '--ignore-buildable'); Compose @('up', '-d', '--remove-orphans') }
+    'stack-remove' {
+        if ($own) { Compose @('down', '--remove-orphans'); Remove-Item -LiteralPath (Join-Path $root $name) -Recurse -Force }
+        else {
+            Tell $docker (@('rm', '-f') + (Containers))
+            $nets = @(Run $docker @('network', 'ls', '-q', '--filter', "label=com.docker.compose.project=$name") | Where-Object { $_ })
+            if ($nets.Count -gt 0) { Tell $docker (@('network', 'rm') + $nets) }
+        }
+    }
     'install' {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         if ((Get-CimInstance Win32_OperatingSystem).ProductType -eq 1) {
@@ -67,7 +66,8 @@ switch ($p.do) {
             $page = Invoke-WebRequest -UseBasicParsing -Uri 'https://download.docker.com/win/static/stable/x86_64/'
             $latest = @([regex]::Matches($page.Content, 'docker-(\d+\.\d+\.\d+)\.zip') | ForEach-Object { [version]$_.Groups[1].Value } | Sort-Object -Unique)[-1]
             Write-Output "Docker Engine $latest"
-            $zip = Join-Path $env:TEMP 'docker.zip'
+            # into the folder of this run: nobody else can put a file there
+            $zip = Join-Path $env:MATHUB_FILES 'docker.zip'
             Invoke-WebRequest -UseBasicParsing -Uri "https://download.docker.com/win/static/stable/x86_64/docker-$latest.zip" -OutFile $zip
             if (Get-Service docker -ErrorAction SilentlyContinue) { Stop-Service docker -Force }
             Expand-Archive -LiteralPath $zip -DestinationPath $env:ProgramFiles -Force

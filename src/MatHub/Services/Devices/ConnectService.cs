@@ -68,7 +68,7 @@ public static class ConnectService
     /// </summary>
     public static async Task<Outcome<Connection>> HelpAsync(AppDbContext db, IHttpClientFactory http, IDataProtectionProvider protection, Actor actor, long clientId, int session, string baseUrl, CancellationToken ct = default)
     {
-        var open = await DeviceService.OpenAsync(db, actor, clientId, Permission.DevicesConnect, change: false, ct: ct);
+        var open = await DeviceService.OpenAsync(db, actor, clientId, Permission.DevicesConnect, change: true, ct: ct);
         if (!open.Ok)
         {
             return new Outcome<Connection>(null, open.Error, open.NotAllowed);
@@ -103,7 +103,14 @@ public static class ConnectService
             return Outcome<string>.Denied();
         }
 
-        // always from the MatGate of the settings, whatever address it knows itself by
+        // always from the MatGate of the settings, whatever address it knows itself by (a path that starts with // would name another host)
+        var source = new Uri(gate);
+        var from = new Uri(source, address.PathAndQuery);
+        if (from.Scheme != source.Scheme || from.Authority != source.Authority)
+        {
+            return Outcome<string>.Denied();
+        }
+
         var id = Guid.NewGuid();
         var root = Path.Combine(folder, "help");
         CleanUp(root);
@@ -114,7 +121,7 @@ public static class ConnectService
         try
         {
             using var client = http.CreateClient(HttpClientName);
-            using var answer = await client.GetAsync(new Uri(new Uri(gate), address.PathAndQuery), HttpCompletionOption.ResponseHeadersRead, ct);
+            using var answer = await client.GetAsync(from, HttpCompletionOption.ResponseHeadersRead, ct);
             answer.EnsureSuccessStatusCode();
             // its name says where it connects to
             var sent = answer.Content.Headers.ContentDisposition;

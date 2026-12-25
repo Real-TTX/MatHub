@@ -26,10 +26,19 @@ function Address([string]$text, [switch]$six) {
     [string]$a
 }
 function Need([string]$module) { if (-not (Get-Module -ListAvailable -Name $module)) { throw 'mathub:module' }; Import-Module $module -DisableNameChecking }
+# the stacks MatHub keeps, and which version of its file one has ('' = none)
+function StackFile([string]$name) { if ($name -notmatch '^[a-z0-9][a-z0-9_-]{0,62}$') { throw 'mathub:not-found' }; Join-Path $env:ProgramData "MatHub Agent\stacks\$name\compose.yaml" }
+function StackVersion([string]$name) { $f = StackFile $name; if (Test-Path -LiteralPath $f) { (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant() } else { '' } }
+# saved over exactly the version the person had before them: a new stack never takes the place of another, nor an edit that of somebody else's
+function StackIs([string]$docker, [string]$name, [string]$version) {
+    $now = StackVersion $name
+    if ($version) { if ($now -ne $version) { throw 'mathub:changed' } }
+    elseif ($now -or @(Run $docker @('ps', '-aq', '--filter', "label=com.docker.compose.project=$name") | Where-Object { $_ }).Count -gt 0) { throw 'mathub:exists' }
+}
+# only from the places of the installers: SYSTEM starts no program it finds somewhere in the path
 function Docker {
     $all = @("$env:ProgramFiles\Docker\Docker\resources\bin\docker.exe", "$env:ProgramFiles\Docker\docker.exe", "$env:SystemRoot\System32\docker.exe")
     $found = $all | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if (-not $found) { $found = (Get-Command docker.exe -ErrorAction SilentlyContinue).Source }
     if (-not $found) { throw 'mathub:docker-missing' }
     # its helpers for the registries stand beside it
     $env:Path = [IO.Path]::GetDirectoryName($found) + ';' + $env:Path

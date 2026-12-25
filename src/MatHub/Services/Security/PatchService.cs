@@ -407,6 +407,11 @@ public static class PatchService
         }
 
         var targets = await JobService.TargetsAsync(db, actor, clientIds, [], ct);
+        if (await AccessRules.NeedsFactorAsync(db, actor, targets, ct))
+        {
+            return Outcome<int>.Fail(Localization.Text.T("Device.Error.SecondFactor"));
+        }
+
         var rows = await db.ClientPatches.AsNoTracking().Where(x => targets.Contains(x.ClientId) && x.State != PatchState.Installed && x.Patch!.Approval != PatchApproval.Declined && (patchId == null || x.PatchId == patchId))
             .Select(x => new { x.ClientId, x.Patch!.UpdateId, x.Patch.Class }).ToListAsync(ct);
         if (patchId is null)

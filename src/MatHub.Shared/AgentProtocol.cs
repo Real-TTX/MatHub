@@ -328,8 +328,8 @@ public static class DeviceKinds
 /// <summary>What a computer can do. Every value is optional: null = could not be read, the feature is then not offered.</summary>
 public sealed record DeviceCapabilities
 {
-    /// <summary>One of <see cref="DeviceKinds"/>.</summary>
-    public string Kind { get; init; } = DeviceKinds.Pc;
+    /// <summary>One of <see cref="DeviceKinds"/>; null = could not be read (the device stays what it was).</summary>
+    public string? Kind { get; init; }
 
     /// <summary>This Windows takes connections of a remote desktop at all (Home does not).</summary>
     public bool? RemoteDesktopHost { get; init; }

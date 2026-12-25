@@ -324,14 +324,21 @@ public static class RolloutService
             return Outcome<RolloutTask>.Denied();
         }
 
-        // a task wipes the disk of the computer: a limited role only installs computers it reaches (or new ones MatHub does not know)
-        if (!actor.ReachesAll)
+        // a task wipes the disk of the computer: a limited role only installs computers it reaches (or new ones MatHub does not know), a protected one takes what a change there takes
+        var known = await db.Clients.Where(c => c.MacAddresses != null && c.MacAddresses.Contains(mac)).Select(c => c.Id).ToListAsync(ct);
+        if ((await AccessRules.ReachableAsync(db, actor, known, ct)).Count != known.Count)
         {
-            var reachable = AccessRules.Clients(db, actor).Select(c => c.Id);
-            if (await db.Clients.AnyAsync(c => c.MacAddresses != null && c.MacAddresses.Contains(mac) && !reachable.Contains(c.Id), ct))
-            {
-                return Outcome<RolloutTask>.Denied();
-            }
+            return Outcome<RolloutTask>.Denied();
+        }
+
+        if (await AccessRules.Workable(db, actor).CountAsync(c => known.Contains(c.Id), ct) != known.Count)
+        {
+            return Outcome<RolloutTask>.Fail(Localization.Text.T("Device.Error.Protected"));
+        }
+
+        if (await AccessRules.NeedsFactorAsync(db, actor, known, ct))
+        {
+            return Outcome<RolloutTask>.Fail(Localization.Text.T("Device.Error.SecondFactor"));
         }
 
         RolloutTask task;

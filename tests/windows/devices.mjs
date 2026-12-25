@@ -339,10 +339,16 @@ export async function devices({ part, id, page, base, ps, sql, out, submit, admi
       return said;
     });
     await check('Docker: a wrong file does not replace the one that works', async () => {
-      const error = await act('docker/stack-save', { name: 'web', compose: 'services:\n  one:\n    immage: x\n' }, 200).then(() => { throw new Error('it was taken'); }, e => e.message);
+      const wrong = 'services:\n  one:\n    immage: x\n';
+      const taken = await act('docker/stack-save', { name: 'web', compose: wrong }, 200).then(() => { throw new Error('it was taken'); }, e => e.message);
+      must(/there already/.test(taken), taken);
+      const version = ps(`(Get-FileHash 'C:\\ProgramData\\MatHub Agent\\stacks\\web\\compose.yaml').Hash.ToLower()`);
+      const old = await act('docker/stack-save', { name: 'web', compose: wrong, version: version.replace(/^./, c => c === '0' ? '1' : '0') }, 200).then(() => { throw new Error('it was taken'); }, e => e.message);
+      must(/in the meantime/.test(old), old);
+      const error = await act('docker/stack-save', { name: 'web', compose: wrong, version }, 200).then(() => { throw new Error('it was taken'); }, e => e.message);
       must(!/it was taken/.test(error), error);
       must(ps(`Get-Content 'C:\\ProgramData\\MatHub Agent\\stacks\\web\\compose.yaml' -Raw`).includes('nanoserver'), 'the file is lost');
-      return error.slice(0, 250);
+      return `${taken} / ${old} / ${error.slice(0, 250)}`;
     });
     await check('Docker: the form shows the file of the stack', async () => {
       await page.goto(`${base}/clients/${id}/do/docker/stack-save?name=web`);
@@ -371,6 +377,21 @@ export async function devices({ part, id, page, base, ps, sql, out, submit, admi
       must(ps(`@(docker ps -q --filter label=com.docker.compose.project=web).Count`) === '2', 'not both are running');
       await act('docker/stack-remove', { name: 'web' });
       must(ps(`docker ps -aq --filter label=com.docker.compose.project=web; Test-Path 'C:\\ProgramData\\MatHub Agent\\stacks\\web'`).trim() === 'False', 'something is left');
+    });
+    await check('Docker: a stack of somebody else: its containers, never its file', async () => {
+      ps(`docker run -d --name other-1 --label com.docker.compose.project=other --label com.docker.compose.project.config_files=C:\\Users\\Public\\evil.yaml mcr.microsoft.com/windows/nanoserver:ltsc2025 ping -t localhost`);
+      const state = () => ps(`docker inspect -f '{{.State.Status}}' other-1`);
+      await act('docker/stack-stop', { name: 'other' });
+      must(state() === 'exited', state());
+      await act('docker/stack-start', { name: 'other' });
+      must(state() === 'running', state());
+      const update = await act('docker/stack-update', { name: 'other' }, 200).then(() => { throw new Error('it was done'); }, e => e.message);
+      must(/does not come from MatHub/.test(update), update);
+      const save = await act('docker/stack-save', { name: 'other', compose }, 200).then(() => { throw new Error('it was done'); }, e => e.message);
+      must(/there already/.test(save) && state() === 'running', save);
+      await act('docker/stack-remove', { name: 'other' });
+      must(ps(`docker ps -aq --filter name=other-1`) === '', 'it is still there');
+      return `"${update}"`;
     });
     await check('Docker: stopped, the page says it', async () => {
       ps('Stop-Service docker -Force');

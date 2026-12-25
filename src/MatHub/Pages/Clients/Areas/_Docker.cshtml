@@ -47,9 +47,9 @@
                     {
                         <mh-act client="@id" act="docker/stack-start" val-name="@name" icon="play" label="@L["Docker.Start"]" />
                     }
-                    <mh-act client="@id" act="docker/stack-update" val-name="@name" icon="refresh" label="@L["Docker.Stack.Update"]" ask="@L["Docker.Stack.Update.Ask", name]" />
                     @if (own.Contains(name))
                     {
+                        <mh-act client="@id" act="docker/stack-update" val-name="@name" icon="refresh" label="@L["Docker.Stack.Update"]" ask="@L["Docker.Stack.Update.Ask", name]" />
                         <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/clients/@id/do/docker/stack-save?name=@Uri.EscapeDataString(name)" aria-label="@L["Common.Edit"]" data-tip="@L["Common.Edit"]">@Ui.Icon("edit")</a>
                     }
                     <mh-act client="@id" act="docker/stack-remove" val-name="@name" icon="trash" label="@L["Common.Delete"]" ask="@L["Docker.Stack.Remove.Ask", name]" danger />

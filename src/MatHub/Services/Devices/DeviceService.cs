@@ -78,7 +78,7 @@ public static class DeviceService
         if (action.Job is { } kind)
         {
             var name = Localization.Text.T(DeviceActions.Did(key), values.GetValueOrDefault(action.Fields.FirstOrDefault() ?? string.Empty) ?? string.Empty);
-            var job = await Jobs.JobService.CreateAsync(db, actor, new Jobs.JobRequest(kind, null, null, null, [clientId], []) { Work = new Jobs.DeviceWork(name, DeviceScripts.Job(action.Script, values), action.Seconds) }, ct: ct);
+            var job = await Jobs.JobService.CreateAsync(db, actor, new Jobs.JobRequest(kind, null, null, null, [clientId], []) { Work = new Jobs.DeviceWork(name, DeviceScripts.Job(action.Script, values), action.Seconds, action.SecondFactor) }, ct: ct);
             return job.Ok ? Outcome<DeviceDone>.Success(new DeviceDone(name, null, job.Value!.Id)) : new Outcome<DeviceDone>(null, job.Error, job.NotAllowed);
         }
 

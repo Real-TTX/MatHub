@@ -23,7 +23,8 @@ public sealed record JobRequest(JobKind Kind, long? ScriptId, long? PackageId, s
 }
 
 /// <param name="Script">The PowerShell of <c>Services/Devices/Scripts</c> with its values.</param>
-public sealed record DeviceWork(string Name, string Script, int TimeoutSeconds);
+/// <param name="SecondFactor">It took a second factor, and takes one again when somebody repeats it.</param>
+public sealed record DeviceWork(string Name, string Script, int TimeoutSeconds, bool SecondFactor = false);
 
 /// <summary>A job in a list; <paramref name="NotBefore"/>: it starts then (planned), null: at once.</summary>
 public sealed record JobRow(long Id, string Name, JobKind Kind, string Origin, DateTime Created, string? CreatedBy, int Total, int Queued, int Running, int Succeeded, int Failed, int Cancelled, DateTime? NotBefore = null)
@@ -179,6 +180,7 @@ public static class JobService
 
                 job.Name = work.Name.Length > 200 ? work.Name[..200] : work.Name;
                 job.TimeoutSeconds = work.TimeoutSeconds;
+                job.SecondFactor = work.SecondFactor;
                 template = new AgentJob { Kind = JobKinds.Script, Script = work.Script, TimeoutSeconds = work.TimeoutSeconds };
                 break;
             case JobKind.Sequence:
@@ -211,7 +213,7 @@ public static class JobService
             return Outcome<Job>.Fail(Localization.Text.T("Jobs.Error.NoTargets"));
         }
 
-        if (!actor.SecondFactor && await db.Clients.AnyAsync(c => clients.Contains(c.Id) && (c.Protected || c.Kind == DeviceKind.DomainController), ct))
+        if (await AccessRules.NeedsFactorAsync(db, actor, clients, ct))
         {
             return Outcome<Job>.Fail(Localization.Text.T("Device.Error.SecondFactor"));
         }
@@ -409,7 +411,7 @@ public static class JobService
         var reachable = AccessRules.Workable(db, actor).Where(c => c.Status == ClientStatus.Active).Select(x => x.Id);
         var clients = await db.JobRuns.Where(r => r.JobId == id && (r.Status == RunStatus.Failed || r.Status == RunStatus.Cancelled) && reachable.Contains(r.ClientId))
             .Select(r => r.ClientId).ToListAsync(ct);
-        if (!actor.SecondFactor && (old.Kind is JobKind.Features || await db.Clients.AnyAsync(c => clients.Contains(c.Id) && (c.Protected || c.Kind == DeviceKind.DomainController), ct)))
+        if ((old.SecondFactor && !actor.SecondFactor) || await AccessRules.NeedsFactorAsync(db, actor, clients, ct))
         {
             return Outcome<Job>.Fail(Localization.Text.T("Device.Error.SecondFactor"));
         }
@@ -434,7 +436,9 @@ public static class JobService
         var job = new Job
         {
             Name = old.Name, Kind = old.Kind, ScriptId = old.ScriptId, PackageId = old.PackageId, PackageVersionId = old.PackageVersionId, Payload = old.Payload, Language = old.Language,
-            TimeoutSeconds = old.TimeoutSeconds, Origin = "manual", SequenceId = old.SequenceId, Steps = old.Steps,
+            TimeoutSeconds = old.TimeoutSeconds, Origin = "manual", SequenceId = old.SequenceId, Steps = old.Steps, SecondFactor = old.SecondFactor,
+            // what waited for the window or for an empty device waits for it again
+            Start = old.Start,
         };
         foreach (var c in clients)
         {

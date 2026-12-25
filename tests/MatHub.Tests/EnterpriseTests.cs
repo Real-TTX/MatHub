@@ -361,8 +361,14 @@ public sealed class EnterpriseTests
         var service = new TwoFactorService(t.Db, new EphemeralDataProtectionProvider());
         var secret = TwoFactorService.NewSecret();
         Assert.Null(await service.EnableAsync(me, secret, "000"));
-        var codes = await service.EnableAsync(me, secret, TwoFactorService.Code(secret, TwoFactorService.StepOf(DateTime.UtcNow)));
+        var here = new UserSession { UserId = user.Id };
+        var elsewhere = new UserSession { UserId = user.Id };
+        t.Db.Sessions.AddRange(here, elsewhere);
+        await t.Db.SaveChangesAsync();
+        var codes = await service.EnableAsync(me, secret, TwoFactorService.Code(secret, TwoFactorService.StepOf(DateTime.UtcNow)), here.Id);
         Assert.Equal(10, codes!.Count);
+        // a session that started with the password alone does not become one with two factors
+        Assert.Equal([elsewhere.Id], await t.Db.Sessions.AsNoTracking().Where(s => s.IsRevoked).Select(s => s.Id).ToListAsync());
 
         // the code that switched it on is used up; a recovery code signs in once, however it is typed
         Assert.Null((await service.FinishStepAsync(service.BeginStep(user), TwoFactorService.Code(secret, TwoFactorService.StepOf(DateTime.UtcNow) - 1))).User);

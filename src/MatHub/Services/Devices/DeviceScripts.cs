@@ -8,7 +8,7 @@ namespace MatHub.Services.Devices;
 /// The PowerShell that asks and changes devices (the files of <c>Services/Devices/Scripts</c>, built into the server): a new question needs no new agent. What a
 /// person typed never becomes code: the values travel as base64 of JSON and are <c>$p</c> in the script.
 /// </summary>
-public static class DeviceScripts
+public static partial class DeviceScripts
 {
     private static readonly ConcurrentDictionary<string, string> Files = new();
 
@@ -35,7 +35,17 @@ public static class DeviceScripts
 
     /// <summary>Work that takes longer: the script of a job. What it writes is the output of the run; an error ends it with 1.</summary>
     public static string Job(string name, object? values = null)
-        => Head(values) + "try {\n" + Source(name) + "\n} catch {\nWrite-Output ('ERROR: ' + $_.Exception.GetBaseException().Message)\nexit 1\n}\nexit 0\n";
+        => Head(values) + Reasons(name) + "try {\n" + Source(name) + "\n} catch {\n$said = [string]$_.Exception.GetBaseException().Message\nif ($reasons.ContainsKey($said)) { $said = $reasons[$said] }\nWrite-Output ('ERROR: ' + $said)\nexit 1\n}\nexit 0\n";
+
+    /// <summary>The output of a job is read as it is: the reasons its script may give come along in the language of the person who starts it.</summary>
+    private static string Reasons(string name)
+    {
+        var keys = ReasonRegex().Matches(Source("common") + Source(name)).Select(m => m.Groups[1].Value).Distinct().Where(k => Localization.TextCatalog.Entries.ContainsKey("Device.Reason." + k));
+        return "$reasons = @{" + string.Join("; ", keys.Select(k => $"'mathub:{k}' = {Scripts.ScriptBlocks.Quote(Localization.Text.T("Device.Reason." + k))}")) + "}\n";
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("'mathub:([a-z-]+)'")]
+    private static partial System.Text.RegularExpressions.Regex ReasonRegex();
 
     private static string Head(object? values)
     {

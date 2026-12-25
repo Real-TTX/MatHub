@@ -235,6 +235,11 @@ public static class KioskService
 
     private static async Task<List<KioskItem>> OffersForAsync(AppDbContext db, long clientId, CancellationToken ct)
     {
+        if (!await AccessRules.Workable(db, Actor.Arranged).AnyAsync(c => c.Id == clientId, ct))
+        {
+            return [];
+        }
+
         var groups = await db.ClientGroupMembers.Where(m => m.ClientId == clientId).Select(m => m.ClientGroupId).ToListAsync(ct);
         var active = await db.KioskItems.AsNoTracking().Where(i => i.IsActive).OrderBy(i => i.Category).ThenBy(i => i.SortOrder).ThenBy(i => i.Name).ToListAsync(ct);
         return active.Where(i => i.GroupIds.Count == 0 || i.GroupIds.Any(groups.Contains)).ToList();
@@ -271,7 +276,7 @@ public static class KioskService
             _ => new JobRequest(JobKind.Script, item.ScriptId, null, null, [client.Id], []),
         };
         System.Globalization.CultureInfo.CurrentUICulture = await Deployments.Planner.AdminCultureAsync(db, ct);
-        var job = await JobService.CreateAsync(db, Actor.System, request, "kiosk", ct: ct, kioskItemId: item.Id);
+        var job = await JobService.CreateAsync(db, Actor.Arranged, request, "kiosk", ct: ct, kioskItemId: item.Id);
         if (!job.Ok)
         {
             return job.NotAllowed ? Outcome<long>.Denied() : Outcome<long>.Fail(job.Error!);

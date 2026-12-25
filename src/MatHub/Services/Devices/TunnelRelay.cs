@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using System.Security.Cryptography;
 using MatHub.Data;
 using MatHub.Protocol;
+using MatHub.Services.Access;
 using MatHub.Services.Agent;
 using MatHub.Services.Clients;
 using Microsoft.EntityFrameworkCore;
@@ -62,7 +63,10 @@ public static class TunnelRelay
                 }
 
                 using var gate = await http.WebSockets.AcceptWebSocketAsync();
+                var watch = WatchAsync(scopes, way, stop);
                 await CarryAsync(gate, await meeting.Agent.Task, stop.Token);
+                await stop.CancelAsync();
+                await watch;
                 return Results.Empty;
             }
             catch (OperationCanceledException)
@@ -94,11 +98,51 @@ public static class TunnelRelay
         return Results.Empty;
     }
 
+    /// <summary>The person may still connect: as they are now, not as they were when the address was made.</summary>
     private static async Task<bool> StillAllowedAsync(IServiceScopeFactory scopes, Way way, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        return await db.Clients.AnyAsync(c => c.Id == way.ClientId && c.Status == ClientStatus.Active, ct) && (way.UserId is null || await db.Users.AnyAsync(u => u.Id == way.UserId && u.IsActive, ct));
+        return await StillAllowedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), way.UserId, way.ClientId, ct);
+    }
+
+    internal static async Task<bool> StillAllowedAsync(AppDbContext db, long? userId, long clientId, CancellationToken ct = default)
+    {
+        if (await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, ct) is not { } user)
+        {
+            return false;
+        }
+
+        var (permissions, all, groups) = await AccessRules.LoadAsync(db, user, ct);
+        // the second factor was asked for when the address was made
+        var actor = new Actor(user.Id, user.Role == UserRole.Admin, permissions, all, groups) { SecondFactor = true };
+        return (await DeviceService.OpenAsync(db, actor, clientId, Permission.DevicesConnect, change: true, ct: ct)).Ok;
+    }
+
+    /// <summary>Ends an open tunnel soon after the person lost the right to it.</summary>
+    private static async Task WatchAsync(IServiceScopeFactory scopes, Way way, CancellationTokenSource stop)
+    {
+        try
+        {
+            using var minute = new PeriodicTimer(TimeSpan.FromMinutes(1));
+            while (await minute.WaitForNextTickAsync(stop.Token))
+            {
+                try
+                {
+                    if (!await StillAllowedAsync(scopes, way, stop.Token))
+                    {
+                        await stop.CancelAsync();
+                    }
+                }
+                catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException && !stop.IsCancellationRequested)
+                {
+                    // the database is away for a moment: asked again in a minute
+                }
+            }
+        }
+        catch (Exception) when (stop.IsCancellationRequested)
+        {
+            // the tunnel is over
+        }
     }
 
     private static async Task CarryAsync(WebSocket gate, WebSocket agent, CancellationToken ct)
