@@ -25,7 +25,8 @@ public static class RoleService
         var views = Permission.All.Where(p => p.EndsWith("-view", StringComparison.Ordinal)).ToList();
         var seeds = new (string Key, string Name, IEnumerable<string> Permissions)[]
         {
-            (Technician, "Technician", Permission.All),
+            // the protected devices and the people of the domain are given on purpose
+            (Technician, "Technician", Permission.All.Except([Permission.DevicesProtected, Permission.DevicesDirectory])),
             (Operator, "Operator", views.Concat([Permission.ScriptsRun, Permission.PackagesDeploy, Permission.JobsManage])),
             (Viewer, "Viewer", views),
         };

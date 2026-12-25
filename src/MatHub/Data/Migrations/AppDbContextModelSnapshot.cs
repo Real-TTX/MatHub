@@ -361,6 +361,12 @@ namespace MatHub.Data.Migrations
                     b.Property<DateTime?>("BootDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Capabilities")
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("Containers")
+                        .HasColumnType("integer");
+
                     b.Property<string>("CostCenter")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
@@ -391,6 +397,12 @@ namespace MatHub.Data.Migrations
                     b.Property<int>("Findings")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("HasDocker")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("HasHyperV")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Inventory")
                         .HasColumnType("jsonb");
 
@@ -405,6 +417,14 @@ namespace MatHub.Data.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<bool>("IsSessionHost")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Kind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<DateTime?>("LastInventoryDate")
                         .HasColumnType("timestamp with time zone");
 
@@ -417,6 +437,12 @@ namespace MatHub.Data.Migrations
                     b.Property<string>("LastUser")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<int?>("LoadCpu")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("LoadMemory")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Location")
                         .HasMaxLength(200)
@@ -445,6 +471,10 @@ namespace MatHub.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Networks")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("OperatingSystem")
                         .HasMaxLength(200)
@@ -475,6 +505,9 @@ namespace MatHub.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<bool>("Protected")
+                        .HasColumnType("boolean");
+
                     b.Property<DateOnly?>("PurchaseDate")
                         .HasColumnType("date");
 
@@ -493,7 +526,16 @@ namespace MatHub.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<int>("SessionCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Sessions")
+                        .HasColumnType("jsonb");
+
                     b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StoppedServices")
                         .HasColumnType("integer");
 
                     b.Property<string>("Supplier")
@@ -518,6 +560,9 @@ namespace MatHub.Data.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<int>("UpdatesAvailable")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("VirtualMachines")
                         .HasColumnType("integer");
 
                     b.Property<DateOnly?>("WarrantyDate")
@@ -1056,6 +1101,9 @@ namespace MatHub.Data.Migrations
 
                     b.Property<long?>("SequenceId")
                         .HasColumnType("bigint");
+
+                    b.Property<int>("Start")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Steps")
                         .HasColumnType("jsonb");
@@ -2186,6 +2234,12 @@ namespace MatHub.Data.Migrations
 
                     b.Property<long?>("CreateUserId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("GateKeyProtected")
+                        .HasColumnType("text");
+
+                    b.Property<string>("GateUrl")
+                        .HasColumnType("text");
 
                     b.Property<int>("InventoryHours")
                         .HasColumnType("integer");

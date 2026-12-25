@@ -151,7 +151,7 @@ public static class PowerShell
         {
             var file = System.IO.Path.Combine(dir, "query.ps1");
             await File.WriteAllTextAsync(file, "$ProgressPreference = 'SilentlyContinue'\r\n[Console]::OutputEncoding = [Text.Encoding]::UTF8\r\n" + script, new UTF8Encoding(true), ct);
-            var result = await ProcessRunner.RunAsync(Path, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file], timeout, ct);
+            var result = await ProcessRunner.RunAsync(Path, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file], timeout, ct, maxOutput: 8 * 1024 * 1024);
             var line = result.Output.Split('\n').Select(l => l.Trim()).LastOrDefault(l => (l.StartsWith('{') && l.EndsWith('}')) || (l.StartsWith('[') && l.EndsWith(']')));
             return line is not null ? new LiveAnswer(true, line) : new LiveAnswer(false, result.Output.Length > 2000 ? result.Output[^2000..] : result.Output);
         }

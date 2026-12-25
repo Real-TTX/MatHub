@@ -16,6 +16,11 @@ public static class JobUi
         JobKind.Sequence => "route",
         JobKind.PatchInstall => "shield",
         JobKind.PatchRestart => "power",
+        JobKind.Shutdown => "power",
+        JobKind.Features => "layers",
+        JobKind.Docker => "whale",
+        JobKind.HyperV => "server",
+        JobKind.Device => "settings",
         _ => "play",
     };
 

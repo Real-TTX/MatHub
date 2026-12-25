@@ -15,7 +15,7 @@ public static class ProcessRunner
     private const int MaxOutput = 256 * 1024;
 
     public static async Task<ProcessResult> RunAsync(string file, IEnumerable<string> arguments, TimeSpan timeout, CancellationToken ct,
-        IReadOnlyDictionary<string, string>? environment = null, string? workingDirectory = null, Encoding? encoding = null)
+        IReadOnlyDictionary<string, string>? environment = null, string? workingDirectory = null, Encoding? encoding = null, int maxOutput = MaxOutput)
     {
         var start = new ProcessStartInfo(file)
         {
@@ -38,7 +38,7 @@ public static class ProcessRunner
             start.Environment[key] = value;
         }
 
-        return await RunAsync(start, timeout, ct);
+        return await RunAsync(start, timeout, ct, maxOutput);
     }
 
     /// <summary>Runs a command line as it is (for installers whose arguments are written by a person: <c>/S /D=C:\App</c>).</summary>
@@ -56,7 +56,7 @@ public static class ProcessRunner
         return await RunAsync(start, timeout, ct);
     }
 
-    private static async Task<ProcessResult> RunAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct)
+    private static async Task<ProcessResult> RunAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct, int maxOutput = MaxOutput)
     {
         var output = new StringBuilder();
         var gate = new object();
@@ -70,9 +70,9 @@ public static class ProcessRunner
             lock (gate)
             {
                 output.AppendLine(line);
-                if (output.Length > MaxOutput * 2)
+                if (output.Length > maxOutput * 2)
                 {
-                    output.Remove(0, output.Length - MaxOutput);
+                    output.Remove(0, output.Length - maxOutput);
                 }
             }
         }
@@ -129,7 +129,7 @@ public static class ProcessRunner
         string text;
         lock (gate)
         {
-            text = output.Length > MaxOutput ? "…" + output.ToString(output.Length - MaxOutput, MaxOutput) : output.ToString();
+            text = output.Length > maxOutput ? "…" + output.ToString(output.Length - maxOutput, maxOutput) : output.ToString();
         }
 
         return new ProcessResult(timedOut || ct.IsCancellationRequested ? null : process.ExitCode, text.TrimEnd(), timedOut);

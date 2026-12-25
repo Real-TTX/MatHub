@@ -12,6 +12,9 @@ public sealed record UserSnapshot(
 {
     /// <summary>The installation asks for a second factor and this person signed in here without one.</summary>
     public bool TwoFactorDue { get; init; }
+
+    /// <summary>The person has a second factor here, or signed in through MatIdentity.</summary>
+    public bool SecondFactor { get; init; }
 }
 
 /// <summary>The signed-in user of the request. Background work and the agent API have none (<see cref="Id"/> is <c>null</c>).</summary>
@@ -41,7 +44,7 @@ public sealed class CurrentUser(IHttpContextAccessor accessor)
 
     /// <summary>The person as the business layer sees them: permissions and the clients they reach.</summary>
     public Actor Actor => Snapshot is { } s
-        ? new Actor(s.Id, s.Role == UserRole.Admin, s.Permissions, s.AllClients, s.GroupIds)
+        ? new Actor(s.Id, s.Role == UserRole.Admin, s.Permissions, s.AllClients, s.GroupIds) { SecondFactor = s.SecondFactor }
         : new Actor(null, false, new HashSet<string>(), false, []);
 
     public bool Can(string permission) => Actor.Can(permission);

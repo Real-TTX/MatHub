@@ -46,6 +46,34 @@ public static class MaintenanceWindows
         return mine.Count > 0 && !mine.Any(w => IsOpen(w, utc));
     }
 
+    /// <summary>The next moment (in quarter hours, at most a week ahead) a window of the client is open; null: no window applies to it.</summary>
+    public static async Task<DateTime?> NextAsync(AppDbContext db, long clientId, DateTime utc, CancellationToken ct = default)
+    {
+        var windows = await db.MaintenanceWindows.AsNoTracking().Where(w => w.IsActive).ToListAsync(ct);
+        var groups = await db.ClientGroupMembers.Where(m => m.ClientId == clientId).Select(m => m.ClientGroupId).ToListAsync(ct);
+        var mine = windows.Where(w => w.GroupIds.Count == 0 || w.GroupIds.Intersect(groups).Any()).ToList();
+        if (mine.Count == 0)
+        {
+            return null;
+        }
+
+        if (mine.Any(w => IsOpen(w, utc)))
+        {
+            return utc;
+        }
+
+        var start = new DateTime(utc.Year, utc.Month, utc.Day, utc.Hour, 0, 0, DateTimeKind.Utc);
+        for (var minute = 0; minute <= 8 * 24 * 60; minute += 5)
+        {
+            if (start.AddMinutes(minute) is var at && at > utc && mine.Any(w => IsOpen(w, at)))
+            {
+                return at;
+            }
+        }
+
+        return null;
+    }
+
     public static async Task<IReadOnlyList<MaintenanceWindow>?> ListAsync(AppDbContext db, Actor actor, CancellationToken ct = default)
         => actor.Can(Permission.PatchesView) ? await db.MaintenanceWindows.AsNoTracking().OrderBy(w => w.Name).ToListAsync(ct) : null;
 

@@ -422,6 +422,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, Current
         b.Entity<Client>(e =>
         {
             e.Property(x => x.Security).HasColumnType("jsonb");
+            e.Property(x => x.Capabilities).HasColumnType("jsonb");
+            e.Property(x => x.Sessions).HasColumnType("jsonb");
+            e.Property(x => x.Networks).HasMaxLength(500);
+            e.Property(x => x.Kind).HasDefaultValue(DeviceKind.Pc).HasSentinel((DeviceKind)0);
             e.Property(x => x.PatchScanError).HasMaxLength(500);
             e.Property(x => x.InventoryNumber).HasMaxLength(80);
             e.Property(x => x.AssignedTo).HasMaxLength(200);

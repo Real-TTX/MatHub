@@ -29,6 +29,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="MatHub.Tests" />
     <EmbeddedResource Include="Resources\Texts\*.json" />
+    <!-- the PowerShell that asks and changes devices (DeviceScripts) -->
+    <EmbeddedResource Include="Services\Devices\Scripts\*.ps1" LogicalName="Device.%(Filename).ps1" />
 
     <!-- the protocol of the agent: one file for the server and the agent -->
     <Compile Include="..\MatHub.Shared\AgentProtocol.cs" Link="Protocol\AgentProtocol.cs" />

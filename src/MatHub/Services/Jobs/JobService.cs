@@ -11,7 +11,19 @@ using Microsoft.EntityFrameworkCore;
 namespace MatHub.Services.Jobs;
 
 /// <summary>What a person asks for: run something on clients and on the members of groups.</summary>
-public sealed record JobRequest(JobKind Kind, long? ScriptId, long? PackageId, string? WingetId, IReadOnlyList<long> ClientIds, IReadOnlyList<long> GroupIds, DateTime? NotBefore = null, long? SequenceId = null, long? PackageVersionId = null);
+public sealed record JobRequest(JobKind Kind, long? ScriptId, long? PackageId, string? WingetId, IReadOnlyList<long> ClientIds, IReadOnlyList<long> GroupIds, DateTime? NotBefore = null, long? SequenceId = null, long? PackageVersionId = null)
+{
+    /// <summary>What a job of a device runs (roles, Docker, Hyper-V …): only MatHub writes it, never a person.</summary>
+    public DeviceWork? Work { get; init; }
+
+    public JobStart Start { get; init; }
+
+    /// <summary>A restart or shutdown: how long the people signed in are told before (seconds).</summary>
+    public int NoticeSeconds { get; init; } = 60;
+}
+
+/// <param name="Script">The PowerShell of <c>Services/Devices/Scripts</c> with its values.</param>
+public sealed record DeviceWork(string Name, string Script, int TimeoutSeconds);
 
 /// <summary>A job in a list; <paramref name="NotBefore"/>: it starts then (planned), null: at once.</summary>
 public sealed record JobRow(long Id, string Name, JobKind Kind, string Origin, DateTime Created, string? CreatedBy, int Total, int Queued, int Running, int Succeeded, int Failed, int Cancelled, DateTime? NotBefore = null)
@@ -48,6 +60,10 @@ public static class JobService
         JobKind.Script or JobKind.Sequence => Permission.ScriptsRun,
         JobKind.PackageInstall or JobKind.PackageUninstall or JobKind.WingetUpgrade => Permission.PackagesDeploy,
         JobKind.PatchInstall or JobKind.PatchRestart => Permission.PatchesManage,
+        JobKind.Restart or JobKind.Shutdown => Permission.DevicesPower,
+        JobKind.Features or JobKind.Device => Permission.DevicesRoles,
+        JobKind.Docker => Permission.DevicesDocker,
+        JobKind.HyperV => Permission.DevicesHyperV,
         _ => Permission.ClientsManage,
     };
 
@@ -77,7 +93,7 @@ public static class JobService
             return Outcome<Job>.Denied();
         }
 
-        var job = new Job { Kind = request.Kind, Origin = origin, PackageAssignmentId = assignmentId, NotBeforeDate = request.NotBefore, KioskItemId = kioskItemId };
+        var job = new Job { Kind = request.Kind, Origin = origin, PackageAssignmentId = assignmentId, NotBeforeDate = request.NotBefore, KioskItemId = kioskItemId, Start = request.Start };
         AgentJob template;
         switch (request.Kind)
         {
@@ -136,9 +152,34 @@ public static class JobService
                 job.Name = Localization.Text.T("Jobs.Name.Inventory");
                 template = new AgentJob { Kind = JobKinds.Inventory, TimeoutSeconds = 600 };
                 break;
-            case JobKind.Restart:
+            case JobKind.Restart when request.NoticeSeconds == 60:
                 job.Name = Localization.Text.T("Jobs.Name.Restart");
                 template = new AgentJob { Kind = JobKinds.Restart, TimeoutSeconds = 120 };
+                break;
+            case JobKind.Restart:
+            case JobKind.Shutdown:
+                var restart = request.Kind == JobKind.Restart;
+                var minutes = Math.Clamp(request.NoticeSeconds, 0, 86400) / 60;
+                job.Name = Localization.Text.T(restart ? "Jobs.Name.Restart" : "Jobs.Name.Shutdown");
+                job.TimeoutSeconds = 120;
+                template = new AgentJob
+                {
+                    Kind = JobKinds.Script, TimeoutSeconds = 120,
+                    Script = Devices.DeviceScripts.Job("power.do", new { restart, seconds = Math.Clamp(request.NoticeSeconds, 0, 86400), text = Localization.Text.T(restart ? "Jobs.Notice.Restart" : "Jobs.Notice.Shutdown", minutes) }),
+                };
+                break;
+            case JobKind.Features:
+            case JobKind.Docker:
+            case JobKind.HyperV:
+            case JobKind.Device:
+                if (request.Work is not { } work)
+                {
+                    return Outcome<Job>.Denied();
+                }
+
+                job.Name = work.Name.Length > 200 ? work.Name[..200] : work.Name;
+                job.TimeoutSeconds = work.TimeoutSeconds;
+                template = new AgentJob { Kind = JobKinds.Script, Script = work.Script, TimeoutSeconds = work.TimeoutSeconds };
                 break;
             case JobKind.Sequence:
                 var sequence = request.SequenceId is { } qid ? await db.Sequences.AsNoTracking().FirstOrDefaultAsync(q => q.Id == qid, ct) : null;
@@ -170,6 +211,11 @@ public static class JobService
             return Outcome<Job>.Fail(Localization.Text.T("Jobs.Error.NoTargets"));
         }
 
+        if (!actor.SecondFactor && await db.Clients.AnyAsync(c => clients.Contains(c.Id) && (c.Protected || c.Kind == DeviceKind.DomainController), ct))
+        {
+            return Outcome<Job>.Fail(Localization.Text.T("Device.Error.SecondFactor"));
+        }
+
         foreach (var clientId in clients)
         {
             job.Runs.Add(new JobRun { ClientId = clientId });
@@ -195,7 +241,7 @@ public static class JobService
     {
         var ids = clientIds.ToList();
         var groups = groupIds.ToList();
-        return await AccessRules.Clients(db, actor)
+        return await AccessRules.Workable(db, actor)
             .Where(c => c.Status == ClientStatus.Active)
             .Where(c => ids.Contains(c.Id) || db.ClientGroupMembers.Any(m => m.ClientId == c.Id && groups.Contains(m.ClientGroupId)))
             .Select(c => c.Id).ToListAsync(ct);
@@ -239,7 +285,8 @@ public static class JobService
             "script" => q.Where(j => j.Kind == JobKind.Script || j.Kind == JobKind.Sequence),
             "package" => q.Where(j => j.Kind == JobKind.PackageInstall || j.Kind == JobKind.PackageUninstall || j.Kind == JobKind.WingetUpgrade),
             "patch" => q.Where(j => j.Kind == JobKind.PatchInstall || j.Kind == JobKind.PatchRestart),
-            "system" => q.Where(j => j.Kind == JobKind.Inventory || j.Kind == JobKind.Restart),
+            "system" => q.Where(j => j.Kind == JobKind.Inventory || j.Kind == JobKind.Restart || j.Kind == JobKind.Shutdown || j.Kind == JobKind.Features || j.Kind == JobKind.Device),
+            "docker" => q.Where(j => j.Kind == JobKind.Docker || j.Kind == JobKind.HyperV),
             _ => q,
         };
 
@@ -285,7 +332,7 @@ public static class JobService
         var by = job.CreateUserId is { } uid ? await db.Users.IgnoreQueryFilters().Where(u => u.Id == uid).Select(u => u.DisplayName).FirstOrDefaultAsync(ct) : null;
         var template = Template(job);
         var steps = job.Kind == JobKind.Sequence ? SequenceService.StepsOf(job) : [];
-        var text = job.Kind == JobKind.Sequence ? null : template?.Script ?? template?.Arguments;
+        var text = job.Kind is JobKind.Sequence or JobKind.Restart or JobKind.Shutdown or >= JobKind.Features ? null : template?.Script ?? template?.Arguments;
         return new JobDetail(job, by, runs, text, steps);
     }
 
@@ -359,9 +406,14 @@ public static class JobService
             return Outcome<Job>.Denied();
         }
 
-        var reachable = AccessRules.Clients(db, actor).Where(c => c.Status == ClientStatus.Active).Select(x => x.Id);
+        var reachable = AccessRules.Workable(db, actor).Where(c => c.Status == ClientStatus.Active).Select(x => x.Id);
         var clients = await db.JobRuns.Where(r => r.JobId == id && (r.Status == RunStatus.Failed || r.Status == RunStatus.Cancelled) && reachable.Contains(r.ClientId))
             .Select(r => r.ClientId).ToListAsync(ct);
+        if (!actor.SecondFactor && (old.Kind is JobKind.Features || await db.Clients.AnyAsync(c => clients.Contains(c.Id) && (c.Protected || c.Kind == DeviceKind.DomainController), ct)))
+        {
+            return Outcome<Job>.Fail(Localization.Text.T("Device.Error.SecondFactor"));
+        }
+
         if (clients.Count == 0)
         {
             return Outcome<Job>.Fail(Localization.Text.T("Jobs.Error.NothingToRetry"));
@@ -415,7 +467,12 @@ public static class JobService
         {
             // outside the maintenance windows only what a person started; a sequence that began goes on
             var automatic = Security.MaintenanceWindows.Automatic;
-            due = due.Where(r => !automatic.Contains(r.Job!.Origin) || r.Step > 0);
+            due = due.Where(r => (!automatic.Contains(r.Job!.Origin) && r.Job.Start != JobStart.Window) || r.Step > 0);
+        }
+
+        if (await db.Clients.AnyAsync(c => c.Id == clientId && c.SessionCount > 0, ct))
+        {
+            due = due.Where(r => r.Job!.Start != JobStart.Idle || r.Step > 0);
         }
 
         var runs = await due.OrderBy(r => r.Id).Take(max).ToListAsync(ct);
@@ -598,7 +655,7 @@ public static class JobService
         }
 
         // what is installed changed: the next call of the agent brings an inventory (the planner waits for it)
-        if (run.Job!.Kind is JobKind.PackageInstall or JobKind.PackageUninstall or JobKind.WingetUpgrade or JobKind.Script or JobKind.Sequence)
+        if (run.Job!.Kind is JobKind.PackageInstall or JobKind.PackageUninstall or JobKind.WingetUpgrade or JobKind.Script or JobKind.Sequence or JobKind.Features or JobKind.Docker or JobKind.HyperV or JobKind.Device)
         {
             await db.Clients.Where(c => c.Id == clientId).ExecuteUpdateAsync(s => s.SetProperty(c => c.InventoryRequested, true), ct);
         }

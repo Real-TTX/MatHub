@@ -39,6 +39,11 @@ public static class InventoryService
             client.RebootPendingSince = security.RebootPending switch { true => client.RebootPendingSince ?? DateTime.UtcNow, false => null, _ => client.RebootPendingSince };
         }
 
+        if (r.Capabilities is { } can)
+        {
+            Devices.DeviceState.Apply(client, can);
+        }
+
         client.LastInventoryDate = DateTime.UtcNow;
         client.InventoryRequested = false;
 

@@ -164,6 +164,14 @@ public enum ClientStatus
     Disabled = 3,
 }
 
+/// <summary>What a device is. It says only how it is shown and protected: what it can do stands in its capabilities.</summary>
+public enum DeviceKind
+{
+    Pc = 1,
+    Server = 2,
+    DomainController = 3,
+}
+
 /// <summary>A managed computer with the MatHub agent. The agent signs its calls with <see cref="Token"/> and a secret of which only the hash is kept.</summary>
 public sealed class Client : SoftEntity
 {
@@ -261,6 +269,44 @@ public sealed class Client : SoftEntity
     public int Findings { get; set; }
 
     public RuleSeverity WorstFinding { get; set; }
+
+    // ---- what the device can do and what happens on it (Services/Devices) ----
+
+    public DeviceKind Kind { get; set; } = DeviceKind.Pc;
+
+    /// <summary>What the agent says the device can do, as JSON (<c>DeviceCapabilities</c> of the protocol); null = not reported yet.</summary>
+    public string? Capabilities { get; set; }
+
+    /// <summary>A person set it apart: only administrators and the permission <c>devices-protected</c> work on it. A domain controller always is.</summary>
+    public bool Protected { get; set; }
+
+    /// <summary>Docker answers there; the running containers at the last inventory.</summary>
+    public bool HasDocker { get; set; }
+
+    public int Containers { get; set; }
+
+    public bool HasHyperV { get; set; }
+
+    public int VirtualMachines { get; set; }
+
+    /// <summary>A session host of the remote desktop services: many people work on it.</summary>
+    public bool IsSessionHost { get; set; }
+
+    /// <summary>The IPv4 networks (10.10.8.0/24), comma separated: a device of the same network wakes it up.</summary>
+    public string? Networks { get; set; }
+
+    /// <summary>Who is signed in, as JSON (a list of <c>SessionInfo</c> of the protocol), from the last call of the agent.</summary>
+    public string? Sessions { get; set; }
+
+    public int SessionCount { get; set; }
+
+    /// <summary>Percent, at the last call of the agent.</summary>
+    public int? LoadCpu { get; set; }
+
+    public int? LoadMemory { get; set; }
+
+    /// <summary>Services of a server that start with Windows and do not run (at the last inventory).</summary>
+    public int StoppedServices { get; set; }
 
     // ---- the device as property (kept by hand) ----
 
@@ -704,6 +750,32 @@ public enum JobKind
 
     /// <summary>Restarts after updates, asking the person at the computer.</summary>
     PatchRestart = 9,
+
+    Shutdown = 10,
+
+    /// <summary>Installs and removes roles and features of Windows.</summary>
+    Features = 11,
+
+    /// <summary>Docker: installs it, starts, updates and removes stacks and images.</summary>
+    Docker = 12,
+
+    /// <summary>Hyper-V: makes virtual machines and checkpoints.</summary>
+    HyperV = 13,
+
+    /// <summary>Another setting of a device (remote desktop, a service of a role).</summary>
+    Device = 14,
+}
+
+/// <summary>What a job waits for besides its time.</summary>
+public enum JobStart
+{
+    Now = 0,
+
+    /// <summary>The next maintenance window of the device.</summary>
+    Window = 1,
+
+    /// <summary>Nobody is signed in on the device.</summary>
+    Idle = 2,
 }
 
 /// <summary>Work for clients: a script, an install, an update. Every client gets a <see cref="JobRun"/>; the job keeps what ran (a copy, so a later edit changes nothing).</summary>
@@ -731,6 +803,8 @@ public sealed class Job : Entity
 
     /// <summary>Not before this time (UTC); null = at once.</summary>
     public DateTime? NotBeforeDate { get; set; }
+
+    public JobStart Start { get; set; }
 
     /// <summary>Who or what started it: a person (CreateUserId), the planner of the assignments, the updates, the kiosk of a client.</summary>
     public string Origin { get; set; } = "manual";
@@ -1085,4 +1159,10 @@ public sealed class SystemSetting : Entity
 
     /// <summary>The address that opens a remote session of a client ({name}, {ip}, {serial} are replaced); empty = no button.</summary>
     public string? RemoteUrl { get; set; }
+
+    /// <summary>The MatGate that shows remote desktops in the browser; empty = a file for the remote desktop program of Windows.</summary>
+    public string? GateUrl { get; set; }
+
+    /// <summary>The key of MatGate's page "Connections", encrypted (DataProtection).</summary>
+    public string? GateKeyProtected { get; set; }
 }

@@ -28,6 +28,27 @@ public static class Permission
 
     /// <summary>Live on a computer: its processes, services and events, commands as SYSTEM.</summary>
     public const string ClientsRemote = "clients-remote";
+
+    /// <summary>Restart, shut down, sleep and wake up.</summary>
+    public const string DevicesPower = "devices-power";
+
+    /// <summary>The screen of a device: remote desktop, and helping the person at it.</summary>
+    public const string DevicesConnect = "devices-connect";
+
+    /// <summary>Who is signed in, and what happens to their session: message, disconnect, sign out.</summary>
+    public const string DevicesSessions = "devices-sessions";
+
+    /// <summary>Roles and features of Windows and the services they bring (IIS, shares, DNS, DHCP, remote desktop services, certificates).</summary>
+    public const string DevicesRoles = "devices-roles";
+
+    public const string DevicesDocker = "devices-docker";
+    public const string DevicesHyperV = "devices-hyperv";
+
+    /// <summary>The people and computers of the domain (Active Directory).</summary>
+    public const string DevicesDirectory = "devices-directory";
+
+    /// <summary>Work on protected devices (every domain controller is one).</summary>
+    public const string DevicesProtected = "devices-protected";
     public const string PatchesView = "patches-view";
     public const string PatchesManage = "patches-manage";
     public const string ComplianceView = "compliance-view";
@@ -41,6 +62,7 @@ public static class Permission
     public static IReadOnlyList<string> All { get; } =
     [
         ClientsView, ClientsManage, ClientsEnroll, ClientsRemote, GroupsManage,
+        DevicesPower, DevicesConnect, DevicesSessions, DevicesRoles, DevicesDocker, DevicesHyperV, DevicesDirectory, DevicesProtected,
         PatchesView, PatchesManage,
         ComplianceView, ComplianceManage,
         ScriptsView, ScriptsEdit, ScriptsRun, SecretsManage,
@@ -71,7 +93,13 @@ public static class Permission
 public sealed record Actor(long? UserId, bool IsAdmin, IReadOnlySet<string> Permissions, bool AllClients, IReadOnlyList<long> GroupIds)
 {
     /// <summary>MatHub itself: background work and the calls of the agents.</summary>
-    public static Actor System { get; } = new(null, true, new HashSet<string>(), true, []);
+    public static Actor System { get; } = new(null, true, new HashSet<string>(), true, []) { SecondFactor = true };
+
+    /// <summary>The person signed in with a second factor (their own, or MatIdentity's sign-in): needed for what gives a whole computer into somebody's hands.</summary>
+    public bool SecondFactor { get; init; }
+
+    /// <summary>Works on protected devices too (a domain controller always is one).</summary>
+    public bool ReachesProtected => IsAdmin || Permissions.Contains(Permission.DevicesProtected);
 
     public bool Can(string permission) => IsAdmin || Permissions.Contains(permission);
 
@@ -92,6 +120,28 @@ public static class AccessRules
 
         var groups = actor.GroupIds.ToList();
         return db.Clients.Where(c => db.ClientGroupMembers.Any(m => m.ClientId == c.Id && groups.Contains(m.ClientGroupId)));
+    }
+
+    /// <summary>
+    /// The clients the actor may change something on: a role for "all clients" does not mean the protected ones. They take the permission for them, or a role
+    /// limited to a group they are in on purpose.
+    /// </summary>
+    public static IQueryable<Client> Workable(AppDbContext db, Actor actor)
+    {
+        if (actor.ReachesProtected)
+        {
+            return Clients(db, actor);
+        }
+
+        if (!actor.ReachesAll)
+        {
+            // a group a rule fills is not "on purpose": a new domain controller would join by itself
+            var chosen = actor.GroupIds.ToList();
+            return Clients(db, actor).Where(c => (!c.Protected && c.Kind != DeviceKind.DomainController)
+                || db.ClientGroupMembers.Any(m => m.ClientId == c.Id && chosen.Contains(m.ClientGroupId) && m.ClientGroup!.Kind == GroupKind.Static));
+        }
+
+        return Clients(db, actor).Where(c => !c.Protected && c.Kind != DeviceKind.DomainController);
     }
 
     /// <summary>The groups the actor may choose as targets: all, or those of their role.</summary>

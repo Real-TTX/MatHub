@@ -165,7 +165,7 @@ public sealed class SessionService(AppDbContext db, IMemoryCache cache)
 
             var remember = row.ExpiresDate - row.LastSeenDate > ShortSession + TimeSpan.FromMinutes(1);
             var due = !row.External && row.User.TotpSecretProtected is null && await db.SystemSettings.AnyAsync(s => s.RequireTwoFactor);
-            cached = new Cached(await SnapshotAsync(db, row.User) with { TwoFactorDue = due }, row.Id, row.ExpiresDate, row.LastSeenDate, remember);
+            cached = new Cached(await SnapshotAsync(db, row.User) with { TwoFactorDue = due, SecondFactor = row.External || row.User.TotpSecretProtected is not null }, row.Id, row.ExpiresDate, row.LastSeenDate, remember);
             cache.Set(key, cached, TimeSpan.FromSeconds(20));
         }
 

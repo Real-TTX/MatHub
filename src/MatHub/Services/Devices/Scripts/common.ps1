@@ -1,0 +1,28 @@
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+# a moment as JSON reads it, null when there is none
+function Iso($d) { if ($d -is [datetime] -and $d.Year -gt 1970) { $d.ToUniversalTime().ToString('o') } else { $null } }
+# a program: its output as lines; an exit code that is not 0 is an error with what it said
+function Run([string]$file, [string[]]$arguments) {
+    $ErrorActionPreference = 'Continue'
+    $out = & $file @arguments 2>&1 | ForEach-Object { [string]$_ }
+    if ($LASTEXITCODE -ne 0) { throw ((@($out) | Select-Object -Last 6) -join "`n") }
+    @($out)
+}
+# the same for a job: every line goes to the output of the run
+function Tell([string]$file, [string[]]$arguments) {
+    $ErrorActionPreference = 'Continue'
+    & $file @arguments 2>&1 | ForEach-Object { Write-Output ([string]$_) }
+    if ($LASTEXITCODE -ne 0) { throw "$([IO.Path]::GetFileName($file)) ended with $LASTEXITCODE" }
+}
+function Need([string]$module) { if (-not (Get-Module -ListAvailable -Name $module)) { throw 'mathub:module' }; Import-Module $module -DisableNameChecking }
+function Docker {
+    $all = @("$env:ProgramFiles\Docker\Docker\resources\bin\docker.exe", "$env:ProgramFiles\Docker\docker.exe", "$env:SystemRoot\System32\docker.exe")
+    $found = $all | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $found) { $found = (Get-Command docker.exe -ErrorAction SilentlyContinue).Source }
+    if (-not $found) { throw 'mathub:docker-missing' }
+    # its helpers for the registries stand beside it
+    $env:Path = [IO.Path]::GetDirectoryName($found) + ';' + $env:Path
+    if (-not (@([IO.Directory]::GetFiles('\\.\pipe\')) -contains '\\.\pipe\docker_engine')) { throw 'mathub:docker-stopped' }
+    $found
+}

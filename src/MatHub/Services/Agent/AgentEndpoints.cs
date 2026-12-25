@@ -43,7 +43,13 @@ public static class AgentEndpoints
 
             var now = DateTime.UtcNow;
             client.LastSeenDate = now;
-            client.AgentVersion = Trim(request.AgentVersion, 60) ?? client.AgentVersion;
+            if (Trim(request.AgentVersion, 60) is { } version && version != client.AgentVersion)
+            {
+                // a new agent may know more about its device
+                client.AgentVersion = version;
+                client.InventoryRequested = true;
+            }
+
             client.LastUser = Trim(request.LastUser, 200) ?? client.LastUser;
             var boot = request.BootTime?.ToUniversalTime() ?? client.BootDate;
             if (client.RebootPendingSince is not null && client.BootDate is { } before && boot > before.AddMinutes(2))
@@ -55,6 +61,7 @@ public static class AgentEndpoints
             }
 
             client.BootDate = boot;
+            Devices.DeviceState.Apply(client, request);
             var settings = await SettingsStore.LoadAsync(db, ct);
             ClientService.PollSeconds = settings.AgentPollSeconds;
             await db.SaveChangesAsync(ct);
