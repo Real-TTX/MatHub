@@ -9,8 +9,8 @@
 {
     <div class="mat-alert mat-alert--warning mh-mb" role="status">@Ui.Icon("power")<div class="mat-alert__body"><strong class="mat-alert__title">@L["Clients.RebootPending"]</strong><p>@L["Features.RestartFirst"]</p></div></div>
 }
-<div class="mh-features" data-features="@Model.Id" data-server="@(f.Server ? "true" : "false")">
-    <div class="mh-features__list">
+<div class="mh-roles" data-features="@Model.Id" data-server="@(f.Server ? "true" : "false")">
+    <div class="mh-roles__list">
         <div class="mh-part-bar">
             <div class="mat-seg" role="group" aria-label="@L["Lists.Filter"]">
                 @foreach (var k in f.Server ? new[] { "role", "feature", "on" } : new[] { "feature", "on" })
@@ -34,19 +34,19 @@
         </ul>
         <p class="mat-empty" data-feature-none hidden>@L["Clients.Lists.None"]</p>
     </div>
-    <aside class="mat-card mh-features__side" aria-labelledby="changes-title">
+    <aside class="mat-card mh-roles__side" aria-labelledby="changes-title">
         <div class="mat-card__head"><h2 class="mat-card__title" id="changes-title">@Ui.Icon("list-checks")@L["Features.Changes"]</h2></div>
         <div class="mat-card__body mat-form">
             <p class="mh-muted" data-change-empty>@L["Features.Changes.None"]</p>
             <ul class="mh-changes" data-changes hidden></ul>
             <p class="mh-changes__note" data-change-note hidden></p>
             <div data-change-options hidden class="mat-form">
-                <fieldset class="mat-field"><legend class="mat-label">@L["Features.When"]</legend>
-                    <label class="mat-radio"><input type="radio" name="feature-when" value="now" checked /><span class="mat-radio__text"><strong>@L["Features.When.now"]</strong></span></label>
-                    <label class="mat-radio"><input type="radio" name="feature-when" value="window" /><span class="mat-radio__text"><strong>@L["Power.When.window"]</strong></span></label>
+                <fieldset class="mat-field mat-fieldset"><legend class="mat-legend">@L["Features.When"]</legend><div class="mat-checks">
+                    <label class="mat-check"><input type="radio" name="feature-when" value="now" checked /><span class="mat-check__text">@L["Features.When.now"]</span></label>
+                    <label class="mat-check"><input type="radio" name="feature-when" value="window" /><span class="mat-check__text">@L["Power.When.window"]</span></label></div>
                 </fieldset>
-                <label class="mat-check"><input type="checkbox" data-change-point checked /><span class="mat-check__text"><strong>@L[f.Server ? "Features.Point.Server" : "Features.Point.Pc"]</strong></span></label>
-                <label class="mat-check"><input type="checkbox" data-change-restart /><span class="mat-check__text"><strong>@L["Features.Restart"]</strong></span></label>
+                <label class="mat-check"><input type="checkbox" data-change-point checked /><span class="mat-check__text">@L[f.Server ? "Features.Point.Server" : "Features.Point.Pc"]</span></label>
+                <label class="mat-check"><input type="checkbox" data-change-restart /><span class="mat-check__text">@L["Features.Restart"]</span></label>
                 <button type="button" class="mat-btn mat-btn--primary" data-change-apply>@Ui.Icon("check")<span>@L["Features.Apply"]</span></button>
             </div>
         </div>

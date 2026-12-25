@@ -16,7 +16,7 @@ public sealed record DeviceForm(string Icon, DeviceField[] Fields, string[]? Fix
 /// <summary>What a form gets from the device: choices and values of its fields, or why it cannot be asked.</summary>
 public sealed record DeviceFormData(IReadOnlyDictionary<string, IReadOnlyList<Choice>>? Options = null, IReadOnlyDictionary<string, string>? Values = null, string? Error = null);
 
-/// <summary>THE list of the forms: an action of <see cref="DeviceActions"/> that needs more than a click has its page here (<c>/clients/{id}/do/{area}/{verb}</c>).</summary>
+/// <summary>THE list of the forms: an action of <see cref="DeviceActions"/> that needs more than a click has its page here (<c>/clients/{id}/do/{section}/{verb}</c>).</summary>
 public static class DeviceForms
 {
     private const string Compose = """

@@ -20,7 +20,7 @@ else
             {
                 var days = c.DaysLeft ?? 0;
                 <tr>
-                    <td data-label="@L["Common.Name"]" class="mat-table__primary">@(string.IsNullOrEmpty(c.Name) ? c.Subject : c.Name)@if (c.Names is { Count: > 0 }) { <span class="mh-subline">@string.Join(", ", c.Names)</span> }</td>
+                    <td data-label="@L["Common.Name"]" class="mat-table__primary">@(string.IsNullOrEmpty(c.Name) ? c.Subject : c.Name)@if (c.Names is { Count: > 0 } also && !(also.Count == 1 && also[0] == c.Name)) { <span class="mh-subline">@string.Join(", ", also)</span> }</td>
                     <td data-label="@L["Certificates.Issuer"]" class="mat-hide-sm">@(c.Own ? L["Certificates.Own"].Value : c.Issuer)</td>
                     <td data-label="@L["Certificates.Until"]"><span class="mat-pill mat-pill--@(days < 0 ? "error" : days < 30 ? "warn" : "ok")">@(days < 0 ? L["Certificates.Expired"].Value : L["Certificates.Days", days].Value)</span></td>
                     <td class="mh-acts-cell"><span class="mh-acts"><mh-act client="@id" act="certificates/remove" val-name="@(string.IsNullOrEmpty(c.Name) ? c.Subject : c.Name)" val-id="@c.Id" icon="trash" label="@L["Common.Delete"]" ask="@L["Certificates.Remove.Ask", string.IsNullOrEmpty(c.Name) ? c.Subject : c.Name]" danger /></span></td>

@@ -21,16 +21,19 @@ public sealed record AreaView(Client Client, DeviceArea Area, object? State, str
 }
 
 /// <summary>
-/// An area of a device (Docker, Hyper-V, features, a role of a server): <c>/clients/{id}/{area}</c>. The page stands at once; the piece with the answer of the device
+/// An area of a device (Docker, Hyper-V, features, a role of a server): <c>/clients/{id}/{section}</c>. The page stands at once; the piece with the answer of the device
 /// (<c>?handler=Part</c>, <c>Areas/_*.cshtml</c>) is loaded by js/device.js and again after every change.
 /// </summary>
 public sealed class AreaModel(AppDbContext db) : ClientPageModel(db)
 {
-    [BindProperty(SupportsGet = true, Name = "area")] public string AreaKey { get; set; } = string.Empty;
+    [BindProperty(SupportsGet = true, Name = "section")] public string AreaKey { get; set; } = string.Empty;
 
     public DeviceArea Area { get; private set; } = null!;
 
     public bool Connected { get; private set; }
+
+    /// <summary>Changing something here takes a second factor, and this person signed in without one: the page says it before they fill in a form.</summary>
+    public bool NeedsFactor => !Me.Actor.SecondFactor && (Area.Key is "features" or "remote" or "directory" || DeviceState.IsProtected(Client));
 
     /// <summary>The areas beside this one, for a server with several roles.</summary>
     public IReadOnlyList<DeviceArea> Others { get; private set; } = [];

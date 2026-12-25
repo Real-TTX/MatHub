@@ -25,6 +25,10 @@ else
         {
             <mh-buttons save="@L["Connect.Help.Do"]" save-icon="eye" back="@($"/clients/{Model.Id}")" />
         }
+        else
+        {
+            <div class="mat-actions"><a class="mat-btn mat-btn--secondary" href="/clients/@Model.Id" data-modal-close>@Ui.Icon("back")<span>@L["Common.Back"]</span></a></div>
+        }
     </form>
 }
 @section Scripts {

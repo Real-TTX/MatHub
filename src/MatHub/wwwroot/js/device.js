@@ -289,14 +289,11 @@ async function screen(box) {
   const img = box.querySelector('img');
   const note = box.querySelector('[data-screen-note]');
   const field = box.querySelector('input');
-  box.querySelector('form').addEventListener('submit', async e => {
-    e.preventDefault();
-    const button = e.target.querySelector('button[data-post]');
-    if (!field.value) return;
-    button.dataset.values = JSON.stringify({ ...JSON.parse(button.dataset.values), text: field.value });
-    button.click();
-    field.value = '';
-  });
+  const type = box.querySelector('button[data-post]');
+  const text = () => { type.dataset.values = JSON.stringify({ ...JSON.parse(type.dataset.values), text: field.value }); };
+  field.addEventListener('input', text);
+  type.addEventListener('click', e => { if (field.value) setTimeout(() => { field.value = ''; text(); field.focus(); }); else { e.preventDefault(); e.stopPropagation(); field.focus(); } });
+  box.querySelector('form').addEventListener('submit', e => { e.preventDefault(); if (field.value) type.click(); });
   while (box.isConnected) {
     if (!document.hidden) {
       const r = await fetch(box.dataset.screen, { credentials: 'same-origin', cache: 'no-store' }).then(a => a.ok ? a.json() : null).catch(() => null);

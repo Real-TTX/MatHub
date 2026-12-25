@@ -8,7 +8,8 @@
     // a stack MatHub keeps that has no container right now stands there too
     var stopped = own.Where(o => containers.All(c => c.Stack != o)).ToList();
     var unused = images.Count(i => !i.Used);
-    string Tone(DockerContainer c) => c.Running ? (c.Status.Contains("unhealthy", StringComparison.OrdinalIgnoreCase) ? "error" : "ok") : c.State is "restarting" or "dead" ? "error" : "plain";
+    bool Ill(DockerContainer c) => c.Running && c.Status.Contains("unhealthy", StringComparison.OrdinalIgnoreCase);
+    string Tone(DockerContainer c) => c.Running ? (Ill(c) ? "error" : "ok") : c.State is "restarting" or "dead" ? "error" : "plain";
 }
 <div class="mh-part-bar">
     <span class="mh-muted">@L["Docker.Head", d.Version, d.Platform == "windows" ? "Windows" : "Linux"]</span>
@@ -67,7 +68,7 @@
                             <td data-label="@L["Docker.Port"]" class="mat-mono mat-hide-sm">@(c.Ports is { Count: > 0 } ? string.Join(", ", c.Ports) : "–")</td>
                             <td data-label="CPU" class="mat-num mat-hide-sm">@(c.Cpu ?? "–")</td>
                             <td data-label="RAM" class="mat-num mat-hide-sm">@(c.Memory ?? "–")</td>
-                            <td data-label="@L["Common.Status"]"><span class="mat-pill mat-pill--@Tone(c)" title="@c.Status">@L["Docker.State." + c.State]</span></td>
+                            <td data-label="@L["Common.Status"]"><span class="mat-pill mat-pill--@Tone(c)" title="@c.Status">@L[Ill(c) ? "Docker.State.unhealthy" : "Docker.State." + c.State]</span></td>
                             <td class="mh-acts-cell"><span class="mh-acts">
                                 @if (c.Running)
                                 {

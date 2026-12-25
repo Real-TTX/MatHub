@@ -1,8 +1,9 @@
-@page "/clients/{id:long}/{area:regex(^(docker|hyperv|features|remote|rds|directory|dns|dhcp|web|shares|certificates)$)}"
+@page "/clients/{id:long}/{section:regex(^(docker|hyperv|features|remote|rds|directory|dns|dhcp|web|shares|certificates)$)}"
+@* "section", not "area": Razor Pages keeps the route value "area" for itself *@
 @model MatHub.Pages.Clients.AreaModel
 @{
     var c = Model.Client;
-    var name = L[Model.Area.Title].Value;
+    var name = L[Model.Area.Key == "features" && c.Kind == MatHub.Data.DeviceKind.Pc ? "Device.Area.features.pc" : Model.Area.Title].Value;
     ViewData["Title"] = c.Name;
     ViewData["Crumbs"] = new List<(string, string?)> { (L["Clients.Title"].Value, "/clients"), (c.Name, $"/clients/{c.Id}"), (name, null) };
     ViewData["Tab"] = Model.Area.Key;
@@ -11,16 +12,16 @@
 
 <partial name="_ClientHead" model="Model" />
 
-@if (!Model.Area.Tab)
-{
-    <h2 class="mh-area-title">@Ui.Icon(Model.Area.Icon)@name</h2>
-}
 @if (!Model.Connected)
 {
     <partial name="_Empty" model="@(new EmptyStateModel("network", L["Live.Offline"].Value, L["Live.Offline.Text"].Value, true))" />
 }
 else
 {
+    @if (Model.NeedsFactor)
+    {
+        <div class="mat-alert mat-alert--info mh-mb" role="status">@Ui.Icon("shield")<div class="mat-alert__body"><p>@L["Device.SecondFactor"]</p><div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/Account/TwoFactor">@L["Device.SecondFactor.Do"]</a></div></div></div>
+    }
     <div data-part="@Model.PartUrl" data-client="@c.Id"><partial name="_Loading" model="@name" /></div>
 }
 

@@ -50,11 +50,11 @@ public static class DeviceEndpoints
             return Results.Json(new { done = runs.All(r => r.Status is not (RunStatus.Queued or RunStatus.Running)), ok = failed is null, error = LastLine(failed?.Output) });
         });
 
-        Post(g, "/{id:long}/do/{area}/{verb}", async (http, db, me, ct) =>
+        Post(g, "/{id:long}/do/{section}/{verb}", async (http, db, me, ct) =>
         {
             var form = await http.Request.ReadFormAsync(ct);
             var values = form.Where(f => !f.Key.StartsWith("__", StringComparison.Ordinal)).ToDictionary(f => f.Key, f => f.Value.ToString(), StringComparer.Ordinal);
-            var done = await DeviceService.DoAsync(db, me.Actor, Id(http), $"{http.Request.RouteValues["area"]}/{http.Request.RouteValues["verb"]}", values, ct);
+            var done = await DeviceService.DoAsync(db, me.Actor, Id(http), $"{http.Request.RouteValues["section"]}/{http.Request.RouteValues["verb"]}", values, ct);
             return Answer(done, d => new { ok = true, message = d.Message, job = d.JobId });
         });
 

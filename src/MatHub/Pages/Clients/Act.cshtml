@@ -1,4 +1,4 @@
-@page "/clients/{id:long}/do/{area}/{verb}"
+@page "/clients/{id:long}/do/{section}/{verb}"
 @model MatHub.Pages.Clients.ActModel
 @{
     var title = L[Model.TextKey].Value + (Model.About is { } about ? $": {about}" : string.Empty);

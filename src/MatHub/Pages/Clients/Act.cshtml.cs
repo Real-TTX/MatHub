@@ -8,13 +8,13 @@ using Microsoft.AspNetCore.Mvc;
 namespace MatHub.Pages.Clients;
 
 /// <summary>
-/// The form of an action on a device: <c>/clients/{id}/do/{area}/{verb}</c>. Which fields it has stands in <see cref="DeviceForms"/>, what it does in
+/// The form of an action on a device: <c>/clients/{id}/do/{section}/{verb}</c>. Which fields it has stands in <see cref="DeviceForms"/>, what it does in
 /// <see cref="DeviceActions"/>. A page of its own; a link with <c>data-modal</c> shows it in a dialog.
 /// </summary>
 [RequestSizeLimit(4 * 1024 * 1024)]
 public sealed class ActModel(AppDbContext db) : ClientPageModel(db)
 {
-    [BindProperty(SupportsGet = true, Name = "area")] public string AreaKey { get; set; } = string.Empty;
+    [BindProperty(SupportsGet = true, Name = "section")] public string AreaKey { get; set; } = string.Empty;
 
     [BindProperty(SupportsGet = true)] public string Verb { get; set; } = string.Empty;
 
