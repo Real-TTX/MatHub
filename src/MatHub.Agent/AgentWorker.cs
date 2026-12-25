@@ -9,6 +9,8 @@ namespace MatHub.Agent;
 /// </summary>
 public sealed class AgentWorker(AgentConfig config, AgentClient client, JobRunner runner, Updater updater, AgentSignal signal, UiBroker broker, AgentStatusBoard status, LoadMeter meter, ILogger<AgentWorker> logger) : BackgroundService
 {
+    private Task _scan = Task.CompletedTask;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation("MatHub agent {Version} for {Server} started.", AgentInfo.Version, config.ServerUrl);
@@ -55,12 +57,21 @@ public sealed class AgentWorker(AgentConfig config, AgentClient client, JobRunne
 
                 if (poll.PatchScanDue)
                 {
-                    await client.SendPatchesAsync(await WindowsUpdate.ScanAsync(stoppingToken), stoppingToken);
-                    logger.LogInformation("The missing updates of Windows are reported.");
+                    // beside the loop: without a way to Windows Update it takes many minutes, and jobs, sessions and the inventory do not wait for it
+                    if (_scan.IsCompleted)
+                    {
+                        _scan = ScanAsync(stoppingToken);
+                    }
                 }
 
                 foreach (var job in poll.Jobs)
                 {
+                    if (job.Kind == JobKinds.PatchInstall)
+                    {
+                        // a search from before the installation would say afterwards that everything is still missing
+                        await _scan;
+                    }
+
                     var result = await runner.RunAsync(job, stoppingToken);
                     await ReportAsync(job.RunId, result, stoppingToken);
                     broker.JobEnded();
@@ -100,6 +111,24 @@ public sealed class AgentWorker(AgentConfig config, AgentClient client, JobRunne
                 logger.LogError(ex, "The agent ran into an error; it goes on.");
                 wait = TimeSpan.FromSeconds(60);
             }
+        }
+    }
+
+    /// <summary>Asks Windows Update what is missing and reports it; what goes wrong is said in the log, the server asks again.</summary>
+    private async Task ScanAsync(CancellationToken ct)
+    {
+        try
+        {
+            await client.SendPatchesAsync(await WindowsUpdate.ScanAsync(ct), ct);
+            logger.LogInformation("The missing updates of Windows are reported.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            logger.LogDebug("The search for updates ends with the service.");
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("The missing updates could not be reported: {Message}", ex.Message);
         }
     }
 

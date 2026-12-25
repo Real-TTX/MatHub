@@ -1,6 +1,12 @@
+# change.exe ends with 1 also when it worked: what counts is what the server does afterwards
+function SignIns([string]$how, [bool]$closed) {
+    $said = & { $ErrorActionPreference = 'Continue'; & "$env:SystemRoot\System32\change.exe" logon $how 2>&1 | ForEach-Object { Line $_ } }
+    $now = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server').TSServerDrainMode
+    if ([bool]$now -ne $closed) { throw (@($said | Where-Object { $_ }) -join "`n") }
+}
 switch ($p.do) {
-    'drain' { $null = Run "$env:SystemRoot\System32\change.exe" @('logon', '/drainuntilrestart') }
-    'allow' { $null = Run "$env:SystemRoot\System32\change.exe" @('logon', '/enable') }
+    'drain' { SignIns '/drainuntilrestart' $true }
+    'allow' { SignIns '/enable' $false }
     'collection-create' {
         Import-Module RemoteDesktop -DisableNameChecking
         $hosts = @(([string]$p.hosts) -split '[,;\s]+' | Where-Object { $_ })

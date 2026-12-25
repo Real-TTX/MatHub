@@ -140,7 +140,9 @@ export async function server({ id, page, base, ps, sql, admin, act, refused, are
   });
 
   const domain = await check('The machine becomes a domain controller', async () => {
-    inside(`$null=Install-ADDSForest -DomainName hub.test -DomainNetbiosName HUB -InstallDns -Force -SafeModeAdministratorPassword (ConvertTo-SecureString '${PASSWORD}' -AsPlainText -Force) -WarningAction SilentlyContinue`, { ok: false });
+    // the account of an image needs no password by its flags: such a one may not become the administrator of a domain
+    const made = inside(`$null=net.exe user Administrator /passwordreq:yes; try { Install-ADDSForest -DomainName hub.test -DomainNetbiosName HUB -InstallDns -Force -SafeModeAdministratorPassword (ConvertTo-SecureString '${PASSWORD}' -AsPlainText -Force) -WarningAction SilentlyContinue *>&1 | Out-String } catch { "$_" }`, { ok: false });
+    say(`  ${String(made).replace(/\s+/g, ' ').slice(0, 900)}`);
     await sleep(20000);
     const name = await up('the domain', 1500, `(Get-ADDomain).DNSRoot`);
     inside(`Set-ADDefaultDomainPasswordPolicy hub.test -LockoutThreshold 3 -LockoutDuration 00:30:00 -LockoutObservationWindow 00:30:00
@@ -193,10 +195,18 @@ export async function server({ id, page, base, ps, sql, admin, act, refused, are
 
   await check('Sign in through the screen, a session, sign out', async () => {
     const v = { name: 'SRV-TEST', id: machine('SRV-TEST') };
+    const picture = async name => {
+      const r = JSON.parse((await get(`/live/devices/${id}/hyperv/${v.id}/screen`)).text);
+      if (r.ok) fs.writeFileSync(path.join(process.env.MATHUB_OUT, `server-${name}.png`), Buffer.from(r.data.image, 'base64'));
+    };
     await act('hyperv/secure', v);
     await sleep(6000);
+    await picture('sign-in-1');
     await act('hyperv/type', { ...v, text: PASSWORD });
+    await picture('sign-in-2');
     await act('hyperv/key', { ...v, code: '13' });
+    await sleep(8000);
+    await picture('sign-in-3');
     const seen = await until('the session', 240, () => { const s = JSON.parse(sql(`select coalesce("Sessions"::text,'[]') from "Client" where "Id"=${vm}`)); return s.length && s; }, 4000).catch(async e => {
       const r = JSON.parse((await get(`/live/devices/${id}/hyperv/${v.id}/screen`)).text);
       if (r.ok) fs.writeFileSync(path.join(process.env.MATHUB_OUT, 'server-sign-in.png'), Buffer.from(r.data.image, 'base64'));
